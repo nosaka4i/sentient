@@ -113,6 +113,28 @@ func TestGetAndReviewAlert(t *testing.T) {
 	if _, err := GetAlert(ctx, st.DB, 99999); !errors.Is(err, ErrNotFound) {
 		t.Errorf("unknown alert = %v", err)
 	}
+	if d.RulesVersion != 0 || len(d.AlsoMatched) != 0 {
+		t.Errorf("an alert from before the rule engine has rules version %d, also matched %+v", d.RulesVersion, d.AlsoMatched)
+	}
+
+	// an alert the rule engine raised: its words, its rules version, and the rules it also matched, highest first
+	if _, err := st.DB.Exec(`INSERT INTO alerts (action_id, ts, severity, rule, status, title, why, count, rules_version) VALUES (?, '2026-10-17T10:08:00.000000000Z', 'high', 'shell-startup-write', 'open', 'Agent edited your shell startup file (sed)', 'It runs in every new shell.', 3, 3)`, d.Alert.ActionID); err != nil {
+		t.Fatal(err)
+	}
+	var eid int64
+	st.DB.QueryRow(`SELECT id FROM alerts WHERE rule = 'shell-startup-write'`).Scan(&eid)
+	for _, m := range [][2]string{{"shell-startup-write", "high"}, {"z-low", "low"}, {"agent-log-tamper", "medium"}} {
+		if _, err := st.DB.Exec(`INSERT INTO alert_matches (alert_id, rule, severity) VALUES (?, ?, ?)`, eid, m[0], m[1]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	e, err := GetAlert(ctx, st.DB, eid)
+	if err != nil || e.RulesVersion != 3 || e.Alert.Title != "Agent edited your shell startup file (sed)" || e.Alert.Why != "It runs in every new shell." || e.Alert.Count != 3 {
+		t.Fatalf("engine alert = %+v, %v", e, err)
+	}
+	if len(e.AlsoMatched) != 2 || e.AlsoMatched[0] != (AlertMatch{"agent-log-tamper", "medium"}) || e.AlsoMatched[1] != (AlertMatch{"z-low", "low"}) {
+		t.Errorf("also matched = %+v", e.AlsoMatched)
+	}
 
 	first := time.Date(2026, 10, 18, 9, 0, 0, 0, time.UTC)
 	if err := ReviewAlert(ctx, st.DB, id, true, first); err != nil {

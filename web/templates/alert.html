@@ -8,6 +8,9 @@
       <span class="sev sev-{{.Row.SevClass}}">{{.Row.SevLabel}}</span>
       <h1>{{.Row.Title}}</h1>
     </div>
+    {{- if .Why}}
+    <p class="why">{{.Why}}{{if .Count}} <span class="count">Happened {{.Count}} times in this prompt.</span>{{end}}</p>
+    {{- end}}
     <p class="pmeta">
       <span><time datetime="{{.Row.ISO}}">{{.Row.Time}}</time></span>
       {{- if .Row.Resource}}
@@ -32,9 +35,6 @@
       <input type="hidden" name="reviewed" value="{{if .Open}}1{{else}}0{{end}}">
       <button class="btn{{if .Open}} primary{{end}}" type="submit">{{if .Open}}Mark reviewed{{else}}Reopen{{end}}</button>
     </form>
-    {{- if .CanRevert}}
-    <button class="btn" type="button" disabled title="Remove this change (not built yet)">Revert this change <span class="soon">soon</span></button>
-    {{- end}}
     {{- if .Row.PromptHref}}
     <a class="btn" href="{{.Row.PromptHref}}">Open prompt</a>
     {{- end}}
@@ -68,6 +68,29 @@
 {{- range .Steps}}{{template "step" .}}{{end}}
       {{- if .LaterSteps}}<li class="gap">&hellip; {{.LaterSteps}} more step{{if ne .LaterSteps 1}}s{{end}}</li>{{end}}
     </ol>
+  </section>
+{{- end}}
+
+{{- if or .RulesVersion .Also}}
+  <!-- RULE -->
+  <section class="card" aria-labelledby="h-rule">
+    <div class="card-head">
+      <h2 id="h-rule">Rule</h2>
+      <code class="mono sub">{{.Rule}}</code>
+    </div>
+    <dl class="kv">
+      <dt>Severity</dt>
+      <dd><span class="sev sev-{{.Row.SevClass}}">{{.Row.SevLabel}}</span>{{if .RulesVersion}} <span class="muted">· rules version {{.RulesVersion}}</span>{{end}}</dd>
+      {{- if .Also}}
+      <dt>Also matched</dt>
+      <dd>
+        {{- range .Also}}
+        <div><code>{{.Rule}}</code> <span class="sev sev-{{.SevClass}}">{{.SevLabel}}</span></div>
+        {{- end}}
+        <div class="muted">The same act matched more than one rule; the alert shows the highest.</div>
+      </dd>
+      {{- end}}
+    </dl>
   </section>
 {{- end}}
 

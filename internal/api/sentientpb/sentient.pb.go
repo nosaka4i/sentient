@@ -45,6 +45,9 @@ type Alert struct {
 	Agent         string                 `protobuf:"bytes,14,opt,name=agent,proto3" json:"agent,omitempty"`
 	Repo          string                 `protobuf:"bytes,15,opt,name=repo,proto3" json:"repo,omitempty"`
 	SessionId     string                 `protobuf:"bytes,16,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
+	Title         string                 `protobuf:"bytes,17,opt,name=title,proto3" json:"title,omitempty"`  // the rule's words, filled in when the alert was raised; "" for older alerts
+	Why           string                 `protobuf:"bytes,18,opt,name=why,proto3" json:"why,omitempty"`      // one sentence: why it matters; "" for older alerts
+	Count         int64                  `protobuf:"varint,19,opt,name=count,proto3" json:"count,omitempty"` // how many times it happened in the prompt (1 = once)
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -189,6 +192,27 @@ func (x *Alert) GetSessionId() string {
 		return x.SessionId
 	}
 	return ""
+}
+
+func (x *Alert) GetTitle() string {
+	if x != nil {
+		return x.Title
+	}
+	return ""
+}
+
+func (x *Alert) GetWhy() string {
+	if x != nil {
+		return x.Why
+	}
+	return ""
+}
+
+func (x *Alert) GetCount() int64 {
+	if x != nil {
+		return x.Count
+	}
+	return 0
 }
 
 type AlertListRequest struct {
@@ -391,7 +415,9 @@ type AlertDetailResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	HistoryBegins *timestamppb.Timestamp `protobuf:"bytes,1,opt,name=history_begins,json=historyBegins,proto3" json:"history_begins,omitempty"`
 	Alert         *Alert                 `protobuf:"bytes,2,opt,name=alert,proto3" json:"alert,omitempty"`
-	RawRecord     string                 `protobuf:"bytes,3,opt,name=raw_record,json=rawRecord,proto3" json:"raw_record,omitempty"` // the agent's log record behind the action, capped
+	RawRecord     string                 `protobuf:"bytes,3,opt,name=raw_record,json=rawRecord,proto3" json:"raw_record,omitempty"`           // the agent's log record behind the action, capped
+	RulesVersion  int64                  `protobuf:"varint,4,opt,name=rules_version,json=rulesVersion,proto3" json:"rules_version,omitempty"` // the rules version that raised it; 0 for older alerts
+	AlsoMatched   []*AlertMatch          `protobuf:"bytes,5,rep,name=also_matched,json=alsoMatched,proto3" json:"also_matched,omitempty"`     // other rules the same act matched
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -447,6 +473,72 @@ func (x *AlertDetailResponse) GetRawRecord() string {
 	return ""
 }
 
+func (x *AlertDetailResponse) GetRulesVersion() int64 {
+	if x != nil {
+		return x.RulesVersion
+	}
+	return 0
+}
+
+func (x *AlertDetailResponse) GetAlsoMatched() []*AlertMatch {
+	if x != nil {
+		return x.AlsoMatched
+	}
+	return nil
+}
+
+type AlertMatch struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Rule          string                 `protobuf:"bytes,1,opt,name=rule,proto3" json:"rule,omitempty"`
+	Severity      string                 `protobuf:"bytes,2,opt,name=severity,proto3" json:"severity,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AlertMatch) Reset() {
+	*x = AlertMatch{}
+	mi := &file_sentient_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AlertMatch) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AlertMatch) ProtoMessage() {}
+
+func (x *AlertMatch) ProtoReflect() protoreflect.Message {
+	mi := &file_sentient_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AlertMatch.ProtoReflect.Descriptor instead.
+func (*AlertMatch) Descriptor() ([]byte, []int) {
+	return file_sentient_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *AlertMatch) GetRule() string {
+	if x != nil {
+		return x.Rule
+	}
+	return ""
+}
+
+func (x *AlertMatch) GetSeverity() string {
+	if x != nil {
+		return x.Severity
+	}
+	return ""
+}
+
 type ReviewAlertRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Id            int64                  `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
@@ -457,7 +549,7 @@ type ReviewAlertRequest struct {
 
 func (x *ReviewAlertRequest) Reset() {
 	*x = ReviewAlertRequest{}
-	mi := &file_sentient_proto_msgTypes[5]
+	mi := &file_sentient_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -469,7 +561,7 @@ func (x *ReviewAlertRequest) String() string {
 func (*ReviewAlertRequest) ProtoMessage() {}
 
 func (x *ReviewAlertRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_sentient_proto_msgTypes[5]
+	mi := &file_sentient_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -482,7 +574,7 @@ func (x *ReviewAlertRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReviewAlertRequest.ProtoReflect.Descriptor instead.
 func (*ReviewAlertRequest) Descriptor() ([]byte, []int) {
-	return file_sentient_proto_rawDescGZIP(), []int{5}
+	return file_sentient_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *ReviewAlertRequest) GetId() int64 {
@@ -507,7 +599,7 @@ type ReviewAlertResponse struct {
 
 func (x *ReviewAlertResponse) Reset() {
 	*x = ReviewAlertResponse{}
-	mi := &file_sentient_proto_msgTypes[6]
+	mi := &file_sentient_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -519,7 +611,7 @@ func (x *ReviewAlertResponse) String() string {
 func (*ReviewAlertResponse) ProtoMessage() {}
 
 func (x *ReviewAlertResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_sentient_proto_msgTypes[6]
+	mi := &file_sentient_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -532,7 +624,7 @@ func (x *ReviewAlertResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReviewAlertResponse.ProtoReflect.Descriptor instead.
 func (*ReviewAlertResponse) Descriptor() ([]byte, []int) {
-	return file_sentient_proto_rawDescGZIP(), []int{6}
+	return file_sentient_proto_rawDescGZIP(), []int{7}
 }
 
 type ActivityListRequest struct {
@@ -549,7 +641,7 @@ type ActivityListRequest struct {
 
 func (x *ActivityListRequest) Reset() {
 	*x = ActivityListRequest{}
-	mi := &file_sentient_proto_msgTypes[7]
+	mi := &file_sentient_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -561,7 +653,7 @@ func (x *ActivityListRequest) String() string {
 func (*ActivityListRequest) ProtoMessage() {}
 
 func (x *ActivityListRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_sentient_proto_msgTypes[7]
+	mi := &file_sentient_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -574,7 +666,7 @@ func (x *ActivityListRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ActivityListRequest.ProtoReflect.Descriptor instead.
 func (*ActivityListRequest) Descriptor() ([]byte, []int) {
-	return file_sentient_proto_rawDescGZIP(), []int{7}
+	return file_sentient_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *ActivityListRequest) GetDays() int32 {
@@ -637,7 +729,7 @@ type ActivityEvent struct {
 
 func (x *ActivityEvent) Reset() {
 	*x = ActivityEvent{}
-	mi := &file_sentient_proto_msgTypes[8]
+	mi := &file_sentient_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -649,7 +741,7 @@ func (x *ActivityEvent) String() string {
 func (*ActivityEvent) ProtoMessage() {}
 
 func (x *ActivityEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_sentient_proto_msgTypes[8]
+	mi := &file_sentient_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -662,7 +754,7 @@ func (x *ActivityEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ActivityEvent.ProtoReflect.Descriptor instead.
 func (*ActivityEvent) Descriptor() ([]byte, []int) {
-	return file_sentient_proto_rawDescGZIP(), []int{8}
+	return file_sentient_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *ActivityEvent) GetAt() *timestamppb.Timestamp {
@@ -751,7 +843,7 @@ type ActivityListResponse struct {
 
 func (x *ActivityListResponse) Reset() {
 	*x = ActivityListResponse{}
-	mi := &file_sentient_proto_msgTypes[9]
+	mi := &file_sentient_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -763,7 +855,7 @@ func (x *ActivityListResponse) String() string {
 func (*ActivityListResponse) ProtoMessage() {}
 
 func (x *ActivityListResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_sentient_proto_msgTypes[9]
+	mi := &file_sentient_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -776,7 +868,7 @@ func (x *ActivityListResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ActivityListResponse.ProtoReflect.Descriptor instead.
 func (*ActivityListResponse) Descriptor() ([]byte, []int) {
-	return file_sentient_proto_rawDescGZIP(), []int{9}
+	return file_sentient_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *ActivityListResponse) GetHistoryBegins() *timestamppb.Timestamp {
@@ -844,7 +936,7 @@ type SessionListRequest struct {
 
 func (x *SessionListRequest) Reset() {
 	*x = SessionListRequest{}
-	mi := &file_sentient_proto_msgTypes[10]
+	mi := &file_sentient_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -856,7 +948,7 @@ func (x *SessionListRequest) String() string {
 func (*SessionListRequest) ProtoMessage() {}
 
 func (x *SessionListRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_sentient_proto_msgTypes[10]
+	mi := &file_sentient_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -869,7 +961,7 @@ func (x *SessionListRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SessionListRequest.ProtoReflect.Descriptor instead.
 func (*SessionListRequest) Descriptor() ([]byte, []int) {
-	return file_sentient_proto_rawDescGZIP(), []int{10}
+	return file_sentient_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *SessionListRequest) GetDays() int32 {
@@ -890,7 +982,7 @@ type SessionListRow struct {
 
 func (x *SessionListRow) Reset() {
 	*x = SessionListRow{}
-	mi := &file_sentient_proto_msgTypes[11]
+	mi := &file_sentient_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -902,7 +994,7 @@ func (x *SessionListRow) String() string {
 func (*SessionListRow) ProtoMessage() {}
 
 func (x *SessionListRow) ProtoReflect() protoreflect.Message {
-	mi := &file_sentient_proto_msgTypes[11]
+	mi := &file_sentient_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -915,7 +1007,7 @@ func (x *SessionListRow) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SessionListRow.ProtoReflect.Descriptor instead.
 func (*SessionListRow) Descriptor() ([]byte, []int) {
-	return file_sentient_proto_rawDescGZIP(), []int{11}
+	return file_sentient_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *SessionListRow) GetSummary() *SessionSummary {
@@ -952,7 +1044,7 @@ type SessionListResponse struct {
 
 func (x *SessionListResponse) Reset() {
 	*x = SessionListResponse{}
-	mi := &file_sentient_proto_msgTypes[12]
+	mi := &file_sentient_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -964,7 +1056,7 @@ func (x *SessionListResponse) String() string {
 func (*SessionListResponse) ProtoMessage() {}
 
 func (x *SessionListResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_sentient_proto_msgTypes[12]
+	mi := &file_sentient_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -977,7 +1069,7 @@ func (x *SessionListResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SessionListResponse.ProtoReflect.Descriptor instead.
 func (*SessionListResponse) Descriptor() ([]byte, []int) {
-	return file_sentient_proto_rawDescGZIP(), []int{12}
+	return file_sentient_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *SessionListResponse) GetHistoryBegins() *timestamppb.Timestamp {
@@ -1031,7 +1123,7 @@ type SessionSummary struct {
 
 func (x *SessionSummary) Reset() {
 	*x = SessionSummary{}
-	mi := &file_sentient_proto_msgTypes[13]
+	mi := &file_sentient_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1043,7 +1135,7 @@ func (x *SessionSummary) String() string {
 func (*SessionSummary) ProtoMessage() {}
 
 func (x *SessionSummary) ProtoReflect() protoreflect.Message {
-	mi := &file_sentient_proto_msgTypes[13]
+	mi := &file_sentient_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1056,7 +1148,7 @@ func (x *SessionSummary) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SessionSummary.ProtoReflect.Descriptor instead.
 func (*SessionSummary) Descriptor() ([]byte, []int) {
-	return file_sentient_proto_rawDescGZIP(), []int{13}
+	return file_sentient_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *SessionSummary) GetSessionId() string {
@@ -1127,7 +1219,7 @@ type SessionOption struct {
 
 func (x *SessionOption) Reset() {
 	*x = SessionOption{}
-	mi := &file_sentient_proto_msgTypes[14]
+	mi := &file_sentient_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1139,7 +1231,7 @@ func (x *SessionOption) String() string {
 func (*SessionOption) ProtoMessage() {}
 
 func (x *SessionOption) ProtoReflect() protoreflect.Message {
-	mi := &file_sentient_proto_msgTypes[14]
+	mi := &file_sentient_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1152,7 +1244,7 @@ func (x *SessionOption) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SessionOption.ProtoReflect.Descriptor instead.
 func (*SessionOption) Descriptor() ([]byte, []int) {
-	return file_sentient_proto_rawDescGZIP(), []int{14}
+	return file_sentient_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *SessionOption) GetSessionId() string {
@@ -1191,7 +1283,7 @@ type PromptWindowRequest struct {
 
 func (x *PromptWindowRequest) Reset() {
 	*x = PromptWindowRequest{}
-	mi := &file_sentient_proto_msgTypes[15]
+	mi := &file_sentient_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1203,7 +1295,7 @@ func (x *PromptWindowRequest) String() string {
 func (*PromptWindowRequest) ProtoMessage() {}
 
 func (x *PromptWindowRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_sentient_proto_msgTypes[15]
+	mi := &file_sentient_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1216,7 +1308,7 @@ func (x *PromptWindowRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PromptWindowRequest.ProtoReflect.Descriptor instead.
 func (*PromptWindowRequest) Descriptor() ([]byte, []int) {
-	return file_sentient_proto_rawDescGZIP(), []int{15}
+	return file_sentient_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *PromptWindowRequest) GetDays() int32 {
@@ -1273,7 +1365,7 @@ type PromptWindowResponse struct {
 
 func (x *PromptWindowResponse) Reset() {
 	*x = PromptWindowResponse{}
-	mi := &file_sentient_proto_msgTypes[16]
+	mi := &file_sentient_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1285,7 +1377,7 @@ func (x *PromptWindowResponse) String() string {
 func (*PromptWindowResponse) ProtoMessage() {}
 
 func (x *PromptWindowResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_sentient_proto_msgTypes[16]
+	mi := &file_sentient_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1298,7 +1390,7 @@ func (x *PromptWindowResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PromptWindowResponse.ProtoReflect.Descriptor instead.
 func (*PromptWindowResponse) Descriptor() ([]byte, []int) {
-	return file_sentient_proto_rawDescGZIP(), []int{16}
+	return file_sentient_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *PromptWindowResponse) GetHistoryBegins() *timestamppb.Timestamp {
@@ -1387,7 +1479,7 @@ type SessionDetailRequest struct {
 
 func (x *SessionDetailRequest) Reset() {
 	*x = SessionDetailRequest{}
-	mi := &file_sentient_proto_msgTypes[17]
+	mi := &file_sentient_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1399,7 +1491,7 @@ func (x *SessionDetailRequest) String() string {
 func (*SessionDetailRequest) ProtoMessage() {}
 
 func (x *SessionDetailRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_sentient_proto_msgTypes[17]
+	mi := &file_sentient_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1412,7 +1504,7 @@ func (x *SessionDetailRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SessionDetailRequest.ProtoReflect.Descriptor instead.
 func (*SessionDetailRequest) Descriptor() ([]byte, []int) {
-	return file_sentient_proto_rawDescGZIP(), []int{17}
+	return file_sentient_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *SessionDetailRequest) GetSessionId() string {
@@ -1434,7 +1526,7 @@ type Subagent struct {
 
 func (x *Subagent) Reset() {
 	*x = Subagent{}
-	mi := &file_sentient_proto_msgTypes[18]
+	mi := &file_sentient_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1446,7 +1538,7 @@ func (x *Subagent) String() string {
 func (*Subagent) ProtoMessage() {}
 
 func (x *Subagent) ProtoReflect() protoreflect.Message {
-	mi := &file_sentient_proto_msgTypes[18]
+	mi := &file_sentient_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1459,7 +1551,7 @@ func (x *Subagent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Subagent.ProtoReflect.Descriptor instead.
 func (*Subagent) Descriptor() ([]byte, []int) {
-	return file_sentient_proto_rawDescGZIP(), []int{18}
+	return file_sentient_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *Subagent) GetKind() string {
@@ -1514,7 +1606,7 @@ type SessionDetailResponse struct {
 
 func (x *SessionDetailResponse) Reset() {
 	*x = SessionDetailResponse{}
-	mi := &file_sentient_proto_msgTypes[19]
+	mi := &file_sentient_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1526,7 +1618,7 @@ func (x *SessionDetailResponse) String() string {
 func (*SessionDetailResponse) ProtoMessage() {}
 
 func (x *SessionDetailResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_sentient_proto_msgTypes[19]
+	mi := &file_sentient_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1539,7 +1631,7 @@ func (x *SessionDetailResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SessionDetailResponse.ProtoReflect.Descriptor instead.
 func (*SessionDetailResponse) Descriptor() ([]byte, []int) {
-	return file_sentient_proto_rawDescGZIP(), []int{19}
+	return file_sentient_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *SessionDetailResponse) GetHistoryBegins() *timestamppb.Timestamp {
@@ -1663,7 +1755,7 @@ type PromptDetailRequest struct {
 
 func (x *PromptDetailRequest) Reset() {
 	*x = PromptDetailRequest{}
-	mi := &file_sentient_proto_msgTypes[20]
+	mi := &file_sentient_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1675,7 +1767,7 @@ func (x *PromptDetailRequest) String() string {
 func (*PromptDetailRequest) ProtoMessage() {}
 
 func (x *PromptDetailRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_sentient_proto_msgTypes[20]
+	mi := &file_sentient_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1688,7 +1780,7 @@ func (x *PromptDetailRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PromptDetailRequest.ProtoReflect.Descriptor instead.
 func (*PromptDetailRequest) Descriptor() ([]byte, []int) {
-	return file_sentient_proto_rawDescGZIP(), []int{20}
+	return file_sentient_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *PromptDetailRequest) GetId() int64 {
@@ -1709,7 +1801,7 @@ type DiffLine struct {
 
 func (x *DiffLine) Reset() {
 	*x = DiffLine{}
-	mi := &file_sentient_proto_msgTypes[21]
+	mi := &file_sentient_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1721,7 +1813,7 @@ func (x *DiffLine) String() string {
 func (*DiffLine) ProtoMessage() {}
 
 func (x *DiffLine) ProtoReflect() protoreflect.Message {
-	mi := &file_sentient_proto_msgTypes[21]
+	mi := &file_sentient_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1734,7 +1826,7 @@ func (x *DiffLine) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DiffLine.ProtoReflect.Descriptor instead.
 func (*DiffLine) Descriptor() ([]byte, []int) {
-	return file_sentient_proto_rawDescGZIP(), []int{21}
+	return file_sentient_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *DiffLine) GetKind() string {
@@ -1768,7 +1860,7 @@ type FileChange struct {
 
 func (x *FileChange) Reset() {
 	*x = FileChange{}
-	mi := &file_sentient_proto_msgTypes[22]
+	mi := &file_sentient_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1780,7 +1872,7 @@ func (x *FileChange) String() string {
 func (*FileChange) ProtoMessage() {}
 
 func (x *FileChange) ProtoReflect() protoreflect.Message {
-	mi := &file_sentient_proto_msgTypes[22]
+	mi := &file_sentient_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1793,7 +1885,7 @@ func (x *FileChange) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FileChange.ProtoReflect.Descriptor instead.
 func (*FileChange) Descriptor() ([]byte, []int) {
-	return file_sentient_proto_rawDescGZIP(), []int{22}
+	return file_sentient_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *FileChange) GetPath() string {
@@ -1884,7 +1976,7 @@ type Step struct {
 
 func (x *Step) Reset() {
 	*x = Step{}
-	mi := &file_sentient_proto_msgTypes[23]
+	mi := &file_sentient_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1896,7 +1988,7 @@ func (x *Step) String() string {
 func (*Step) ProtoMessage() {}
 
 func (x *Step) ProtoReflect() protoreflect.Message {
-	mi := &file_sentient_proto_msgTypes[23]
+	mi := &file_sentient_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1909,7 +2001,7 @@ func (x *Step) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Step.ProtoReflect.Descriptor instead.
 func (*Step) Descriptor() ([]byte, []int) {
-	return file_sentient_proto_rawDescGZIP(), []int{23}
+	return file_sentient_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *Step) GetN() int64 {
@@ -2042,7 +2134,7 @@ type EvidenceCounts struct {
 
 func (x *EvidenceCounts) Reset() {
 	*x = EvidenceCounts{}
-	mi := &file_sentient_proto_msgTypes[24]
+	mi := &file_sentient_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2054,7 +2146,7 @@ func (x *EvidenceCounts) String() string {
 func (*EvidenceCounts) ProtoMessage() {}
 
 func (x *EvidenceCounts) ProtoReflect() protoreflect.Message {
-	mi := &file_sentient_proto_msgTypes[24]
+	mi := &file_sentient_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2067,7 +2159,7 @@ func (x *EvidenceCounts) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EvidenceCounts.ProtoReflect.Descriptor instead.
 func (*EvidenceCounts) Descriptor() ([]byte, []int) {
-	return file_sentient_proto_rawDescGZIP(), []int{24}
+	return file_sentient_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *EvidenceCounts) GetWatched() bool {
@@ -2163,7 +2255,7 @@ type AgentRow struct {
 
 func (x *AgentRow) Reset() {
 	*x = AgentRow{}
-	mi := &file_sentient_proto_msgTypes[25]
+	mi := &file_sentient_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2175,7 +2267,7 @@ func (x *AgentRow) String() string {
 func (*AgentRow) ProtoMessage() {}
 
 func (x *AgentRow) ProtoReflect() protoreflect.Message {
-	mi := &file_sentient_proto_msgTypes[25]
+	mi := &file_sentient_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2188,7 +2280,7 @@ func (x *AgentRow) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AgentRow.ProtoReflect.Descriptor instead.
 func (*AgentRow) Descriptor() ([]byte, []int) {
-	return file_sentient_proto_rawDescGZIP(), []int{25}
+	return file_sentient_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *AgentRow) GetId() string {
@@ -2255,7 +2347,7 @@ type ListAgentsRequest struct {
 
 func (x *ListAgentsRequest) Reset() {
 	*x = ListAgentsRequest{}
-	mi := &file_sentient_proto_msgTypes[26]
+	mi := &file_sentient_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2267,7 +2359,7 @@ func (x *ListAgentsRequest) String() string {
 func (*ListAgentsRequest) ProtoMessage() {}
 
 func (x *ListAgentsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_sentient_proto_msgTypes[26]
+	mi := &file_sentient_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2280,7 +2372,7 @@ func (x *ListAgentsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListAgentsRequest.ProtoReflect.Descriptor instead.
 func (*ListAgentsRequest) Descriptor() ([]byte, []int) {
-	return file_sentient_proto_rawDescGZIP(), []int{26}
+	return file_sentient_proto_rawDescGZIP(), []int{27}
 }
 
 type ListAgentsResponse struct {
@@ -2292,7 +2384,7 @@ type ListAgentsResponse struct {
 
 func (x *ListAgentsResponse) Reset() {
 	*x = ListAgentsResponse{}
-	mi := &file_sentient_proto_msgTypes[27]
+	mi := &file_sentient_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2304,7 +2396,7 @@ func (x *ListAgentsResponse) String() string {
 func (*ListAgentsResponse) ProtoMessage() {}
 
 func (x *ListAgentsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_sentient_proto_msgTypes[27]
+	mi := &file_sentient_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2317,7 +2409,7 @@ func (x *ListAgentsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListAgentsResponse.ProtoReflect.Descriptor instead.
 func (*ListAgentsResponse) Descriptor() ([]byte, []int) {
-	return file_sentient_proto_rawDescGZIP(), []int{27}
+	return file_sentient_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *ListAgentsResponse) GetAgents() []*AgentRow {
@@ -2336,7 +2428,7 @@ type AgentDetailRequest struct {
 
 func (x *AgentDetailRequest) Reset() {
 	*x = AgentDetailRequest{}
-	mi := &file_sentient_proto_msgTypes[28]
+	mi := &file_sentient_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2348,7 +2440,7 @@ func (x *AgentDetailRequest) String() string {
 func (*AgentDetailRequest) ProtoMessage() {}
 
 func (x *AgentDetailRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_sentient_proto_msgTypes[28]
+	mi := &file_sentient_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2361,7 +2453,7 @@ func (x *AgentDetailRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AgentDetailRequest.ProtoReflect.Descriptor instead.
 func (*AgentDetailRequest) Descriptor() ([]byte, []int) {
-	return file_sentient_proto_rawDescGZIP(), []int{28}
+	return file_sentient_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *AgentDetailRequest) GetId() string {
@@ -2382,7 +2474,7 @@ type BackgroundRun struct {
 
 func (x *BackgroundRun) Reset() {
 	*x = BackgroundRun{}
-	mi := &file_sentient_proto_msgTypes[29]
+	mi := &file_sentient_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2394,7 +2486,7 @@ func (x *BackgroundRun) String() string {
 func (*BackgroundRun) ProtoMessage() {}
 
 func (x *BackgroundRun) ProtoReflect() protoreflect.Message {
-	mi := &file_sentient_proto_msgTypes[29]
+	mi := &file_sentient_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2407,7 +2499,7 @@ func (x *BackgroundRun) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BackgroundRun.ProtoReflect.Descriptor instead.
 func (*BackgroundRun) Descriptor() ([]byte, []int) {
-	return file_sentient_proto_rawDescGZIP(), []int{29}
+	return file_sentient_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *BackgroundRun) GetAt() *timestamppb.Timestamp {
@@ -2444,7 +2536,7 @@ type BackgroundGroup struct {
 
 func (x *BackgroundGroup) Reset() {
 	*x = BackgroundGroup{}
-	mi := &file_sentient_proto_msgTypes[30]
+	mi := &file_sentient_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2456,7 +2548,7 @@ func (x *BackgroundGroup) String() string {
 func (*BackgroundGroup) ProtoMessage() {}
 
 func (x *BackgroundGroup) ProtoReflect() protoreflect.Message {
-	mi := &file_sentient_proto_msgTypes[30]
+	mi := &file_sentient_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2469,7 +2561,7 @@ func (x *BackgroundGroup) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BackgroundGroup.ProtoReflect.Descriptor instead.
 func (*BackgroundGroup) Descriptor() ([]byte, []int) {
-	return file_sentient_proto_rawDescGZIP(), []int{30}
+	return file_sentient_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *BackgroundGroup) GetKey() string {
@@ -2519,7 +2611,7 @@ type AgentDetailResponse struct {
 
 func (x *AgentDetailResponse) Reset() {
 	*x = AgentDetailResponse{}
-	mi := &file_sentient_proto_msgTypes[31]
+	mi := &file_sentient_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2531,7 +2623,7 @@ func (x *AgentDetailResponse) String() string {
 func (*AgentDetailResponse) ProtoMessage() {}
 
 func (x *AgentDetailResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_sentient_proto_msgTypes[31]
+	mi := &file_sentient_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2544,7 +2636,7 @@ func (x *AgentDetailResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AgentDetailResponse.ProtoReflect.Descriptor instead.
 func (*AgentDetailResponse) Descriptor() ([]byte, []int) {
-	return file_sentient_proto_rawDescGZIP(), []int{31}
+	return file_sentient_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *AgentDetailResponse) GetAgent() *AgentRow {
@@ -2589,7 +2681,7 @@ type AgentTimelineRequest struct {
 
 func (x *AgentTimelineRequest) Reset() {
 	*x = AgentTimelineRequest{}
-	mi := &file_sentient_proto_msgTypes[32]
+	mi := &file_sentient_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2601,7 +2693,7 @@ func (x *AgentTimelineRequest) String() string {
 func (*AgentTimelineRequest) ProtoMessage() {}
 
 func (x *AgentTimelineRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_sentient_proto_msgTypes[32]
+	mi := &file_sentient_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2614,7 +2706,7 @@ func (x *AgentTimelineRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AgentTimelineRequest.ProtoReflect.Descriptor instead.
 func (*AgentTimelineRequest) Descriptor() ([]byte, []int) {
-	return file_sentient_proto_rawDescGZIP(), []int{32}
+	return file_sentient_proto_rawDescGZIP(), []int{33}
 }
 
 func (x *AgentTimelineRequest) GetId() string {
@@ -2669,7 +2761,7 @@ type AgentTimelineResponse struct {
 
 func (x *AgentTimelineResponse) Reset() {
 	*x = AgentTimelineResponse{}
-	mi := &file_sentient_proto_msgTypes[33]
+	mi := &file_sentient_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2681,7 +2773,7 @@ func (x *AgentTimelineResponse) String() string {
 func (*AgentTimelineResponse) ProtoMessage() {}
 
 func (x *AgentTimelineResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_sentient_proto_msgTypes[33]
+	mi := &file_sentient_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2694,7 +2786,7 @@ func (x *AgentTimelineResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AgentTimelineResponse.ProtoReflect.Descriptor instead.
 func (*AgentTimelineResponse) Descriptor() ([]byte, []int) {
-	return file_sentient_proto_rawDescGZIP(), []int{33}
+	return file_sentient_proto_rawDescGZIP(), []int{34}
 }
 
 func (x *AgentTimelineResponse) GetRuns() []*BackgroundRun {
@@ -2731,7 +2823,7 @@ type PromptDetailResponse struct {
 
 func (x *PromptDetailResponse) Reset() {
 	*x = PromptDetailResponse{}
-	mi := &file_sentient_proto_msgTypes[34]
+	mi := &file_sentient_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2743,7 +2835,7 @@ func (x *PromptDetailResponse) String() string {
 func (*PromptDetailResponse) ProtoMessage() {}
 
 func (x *PromptDetailResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_sentient_proto_msgTypes[34]
+	mi := &file_sentient_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2756,7 +2848,7 @@ func (x *PromptDetailResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PromptDetailResponse.ProtoReflect.Descriptor instead.
 func (*PromptDetailResponse) Descriptor() ([]byte, []int) {
-	return file_sentient_proto_rawDescGZIP(), []int{34}
+	return file_sentient_proto_rawDescGZIP(), []int{35}
 }
 
 func (x *PromptDetailResponse) GetHistoryBegins() *timestamppb.Timestamp {
@@ -2841,7 +2933,7 @@ type Gap struct {
 
 func (x *Gap) Reset() {
 	*x = Gap{}
-	mi := &file_sentient_proto_msgTypes[35]
+	mi := &file_sentient_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2853,7 +2945,7 @@ func (x *Gap) String() string {
 func (*Gap) ProtoMessage() {}
 
 func (x *Gap) ProtoReflect() protoreflect.Message {
-	mi := &file_sentient_proto_msgTypes[35]
+	mi := &file_sentient_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2866,7 +2958,7 @@ func (x *Gap) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Gap.ProtoReflect.Descriptor instead.
 func (*Gap) Descriptor() ([]byte, []int) {
-	return file_sentient_proto_rawDescGZIP(), []int{35}
+	return file_sentient_proto_rawDescGZIP(), []int{36}
 }
 
 func (x *Gap) GetFrom() *timestamppb.Timestamp {
@@ -2905,7 +2997,7 @@ type HealthRequest struct {
 
 func (x *HealthRequest) Reset() {
 	*x = HealthRequest{}
-	mi := &file_sentient_proto_msgTypes[36]
+	mi := &file_sentient_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2917,7 +3009,7 @@ func (x *HealthRequest) String() string {
 func (*HealthRequest) ProtoMessage() {}
 
 func (x *HealthRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_sentient_proto_msgTypes[36]
+	mi := &file_sentient_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2930,7 +3022,7 @@ func (x *HealthRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HealthRequest.ProtoReflect.Descriptor instead.
 func (*HealthRequest) Descriptor() ([]byte, []int) {
-	return file_sentient_proto_rawDescGZIP(), []int{36}
+	return file_sentient_proto_rawDescGZIP(), []int{37}
 }
 
 type NamedCount struct {
@@ -2943,7 +3035,7 @@ type NamedCount struct {
 
 func (x *NamedCount) Reset() {
 	*x = NamedCount{}
-	mi := &file_sentient_proto_msgTypes[37]
+	mi := &file_sentient_proto_msgTypes[38]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2955,7 +3047,7 @@ func (x *NamedCount) String() string {
 func (*NamedCount) ProtoMessage() {}
 
 func (x *NamedCount) ProtoReflect() protoreflect.Message {
-	mi := &file_sentient_proto_msgTypes[37]
+	mi := &file_sentient_proto_msgTypes[38]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2968,7 +3060,7 @@ func (x *NamedCount) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NamedCount.ProtoReflect.Descriptor instead.
 func (*NamedCount) Descriptor() ([]byte, []int) {
-	return file_sentient_proto_rawDescGZIP(), []int{37}
+	return file_sentient_proto_rawDescGZIP(), []int{38}
 }
 
 func (x *NamedCount) GetName() string {
@@ -3008,7 +3100,7 @@ type HealthResponse struct {
 
 func (x *HealthResponse) Reset() {
 	*x = HealthResponse{}
-	mi := &file_sentient_proto_msgTypes[38]
+	mi := &file_sentient_proto_msgTypes[39]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3020,7 +3112,7 @@ func (x *HealthResponse) String() string {
 func (*HealthResponse) ProtoMessage() {}
 
 func (x *HealthResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_sentient_proto_msgTypes[38]
+	mi := &file_sentient_proto_msgTypes[39]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3033,7 +3125,7 @@ func (x *HealthResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HealthResponse.ProtoReflect.Descriptor instead.
 func (*HealthResponse) Descriptor() ([]byte, []int) {
-	return file_sentient_proto_rawDescGZIP(), []int{38}
+	return file_sentient_proto_rawDescGZIP(), []int{39}
 }
 
 func (x *HealthResponse) GetCheckedAt() *timestamppb.Timestamp {
@@ -3141,7 +3233,7 @@ type StatusRequest struct {
 
 func (x *StatusRequest) Reset() {
 	*x = StatusRequest{}
-	mi := &file_sentient_proto_msgTypes[39]
+	mi := &file_sentient_proto_msgTypes[40]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3153,7 +3245,7 @@ func (x *StatusRequest) String() string {
 func (*StatusRequest) ProtoMessage() {}
 
 func (x *StatusRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_sentient_proto_msgTypes[39]
+	mi := &file_sentient_proto_msgTypes[40]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3166,7 +3258,7 @@ func (x *StatusRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StatusRequest.ProtoReflect.Descriptor instead.
 func (*StatusRequest) Descriptor() ([]byte, []int) {
-	return file_sentient_proto_rawDescGZIP(), []int{39}
+	return file_sentient_proto_rawDescGZIP(), []int{40}
 }
 
 func (x *StatusRequest) GetFrom() *timestamppb.Timestamp {
@@ -3210,7 +3302,7 @@ type ActivityRow struct {
 
 func (x *ActivityRow) Reset() {
 	*x = ActivityRow{}
-	mi := &file_sentient_proto_msgTypes[40]
+	mi := &file_sentient_proto_msgTypes[41]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3222,7 +3314,7 @@ func (x *ActivityRow) String() string {
 func (*ActivityRow) ProtoMessage() {}
 
 func (x *ActivityRow) ProtoReflect() protoreflect.Message {
-	mi := &file_sentient_proto_msgTypes[40]
+	mi := &file_sentient_proto_msgTypes[41]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3235,7 +3327,7 @@ func (x *ActivityRow) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ActivityRow.ProtoReflect.Descriptor instead.
 func (*ActivityRow) Descriptor() ([]byte, []int) {
-	return file_sentient_proto_rawDescGZIP(), []int{40}
+	return file_sentient_proto_rawDescGZIP(), []int{41}
 }
 
 func (x *ActivityRow) GetResource() string {
@@ -3326,7 +3418,7 @@ type Prompt struct {
 
 func (x *Prompt) Reset() {
 	*x = Prompt{}
-	mi := &file_sentient_proto_msgTypes[41]
+	mi := &file_sentient_proto_msgTypes[42]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3338,7 +3430,7 @@ func (x *Prompt) String() string {
 func (*Prompt) ProtoMessage() {}
 
 func (x *Prompt) ProtoReflect() protoreflect.Message {
-	mi := &file_sentient_proto_msgTypes[41]
+	mi := &file_sentient_proto_msgTypes[42]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3351,7 +3443,7 @@ func (x *Prompt) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Prompt.ProtoReflect.Descriptor instead.
 func (*Prompt) Descriptor() ([]byte, []int) {
-	return file_sentient_proto_rawDescGZIP(), []int{41}
+	return file_sentient_proto_rawDescGZIP(), []int{42}
 }
 
 func (x *Prompt) GetId() int64 {
@@ -3443,7 +3535,7 @@ type StatusResponse struct {
 
 func (x *StatusResponse) Reset() {
 	*x = StatusResponse{}
-	mi := &file_sentient_proto_msgTypes[42]
+	mi := &file_sentient_proto_msgTypes[43]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3455,7 +3547,7 @@ func (x *StatusResponse) String() string {
 func (*StatusResponse) ProtoMessage() {}
 
 func (x *StatusResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_sentient_proto_msgTypes[42]
+	mi := &file_sentient_proto_msgTypes[43]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3468,7 +3560,7 @@ func (x *StatusResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StatusResponse.ProtoReflect.Descriptor instead.
 func (*StatusResponse) Descriptor() ([]byte, []int) {
-	return file_sentient_proto_rawDescGZIP(), []int{42}
+	return file_sentient_proto_rawDescGZIP(), []int{43}
 }
 
 func (x *StatusResponse) GetHistoryBegins() *timestamppb.Timestamp {
@@ -3529,7 +3621,7 @@ type HealthResponse_Daemon struct {
 
 func (x *HealthResponse_Daemon) Reset() {
 	*x = HealthResponse_Daemon{}
-	mi := &file_sentient_proto_msgTypes[43]
+	mi := &file_sentient_proto_msgTypes[44]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3541,7 +3633,7 @@ func (x *HealthResponse_Daemon) String() string {
 func (*HealthResponse_Daemon) ProtoMessage() {}
 
 func (x *HealthResponse_Daemon) ProtoReflect() protoreflect.Message {
-	mi := &file_sentient_proto_msgTypes[43]
+	mi := &file_sentient_proto_msgTypes[44]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3554,7 +3646,7 @@ func (x *HealthResponse_Daemon) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HealthResponse_Daemon.ProtoReflect.Descriptor instead.
 func (*HealthResponse_Daemon) Descriptor() ([]byte, []int) {
-	return file_sentient_proto_rawDescGZIP(), []int{38, 0}
+	return file_sentient_proto_rawDescGZIP(), []int{39, 0}
 }
 
 func (x *HealthResponse_Daemon) GetVersion() string {
@@ -3632,7 +3724,7 @@ type HealthResponse_API struct {
 
 func (x *HealthResponse_API) Reset() {
 	*x = HealthResponse_API{}
-	mi := &file_sentient_proto_msgTypes[44]
+	mi := &file_sentient_proto_msgTypes[45]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3644,7 +3736,7 @@ func (x *HealthResponse_API) String() string {
 func (*HealthResponse_API) ProtoMessage() {}
 
 func (x *HealthResponse_API) ProtoReflect() protoreflect.Message {
-	mi := &file_sentient_proto_msgTypes[44]
+	mi := &file_sentient_proto_msgTypes[45]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3657,7 +3749,7 @@ func (x *HealthResponse_API) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HealthResponse_API.ProtoReflect.Descriptor instead.
 func (*HealthResponse_API) Descriptor() ([]byte, []int) {
-	return file_sentient_proto_rawDescGZIP(), []int{38, 1}
+	return file_sentient_proto_rawDescGZIP(), []int{39, 1}
 }
 
 func (x *HealthResponse_API) GetSince() *timestamppb.Timestamp {
@@ -3755,7 +3847,7 @@ type HealthResponse_Storage struct {
 
 func (x *HealthResponse_Storage) Reset() {
 	*x = HealthResponse_Storage{}
-	mi := &file_sentient_proto_msgTypes[45]
+	mi := &file_sentient_proto_msgTypes[46]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3767,7 +3859,7 @@ func (x *HealthResponse_Storage) String() string {
 func (*HealthResponse_Storage) ProtoMessage() {}
 
 func (x *HealthResponse_Storage) ProtoReflect() protoreflect.Message {
-	mi := &file_sentient_proto_msgTypes[45]
+	mi := &file_sentient_proto_msgTypes[46]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3780,7 +3872,7 @@ func (x *HealthResponse_Storage) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HealthResponse_Storage.ProtoReflect.Descriptor instead.
 func (*HealthResponse_Storage) Descriptor() ([]byte, []int) {
-	return file_sentient_proto_rawDescGZIP(), []int{38, 2}
+	return file_sentient_proto_rawDescGZIP(), []int{39, 2}
 }
 
 func (x *HealthResponse_Storage) GetDataDir() string {
@@ -3865,7 +3957,7 @@ type HealthResponse_IngestAgent struct {
 
 func (x *HealthResponse_IngestAgent) Reset() {
 	*x = HealthResponse_IngestAgent{}
-	mi := &file_sentient_proto_msgTypes[46]
+	mi := &file_sentient_proto_msgTypes[47]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3877,7 +3969,7 @@ func (x *HealthResponse_IngestAgent) String() string {
 func (*HealthResponse_IngestAgent) ProtoMessage() {}
 
 func (x *HealthResponse_IngestAgent) ProtoReflect() protoreflect.Message {
-	mi := &file_sentient_proto_msgTypes[46]
+	mi := &file_sentient_proto_msgTypes[47]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3890,7 +3982,7 @@ func (x *HealthResponse_IngestAgent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HealthResponse_IngestAgent.ProtoReflect.Descriptor instead.
 func (*HealthResponse_IngestAgent) Descriptor() ([]byte, []int) {
-	return file_sentient_proto_rawDescGZIP(), []int{38, 3}
+	return file_sentient_proto_rawDescGZIP(), []int{39, 3}
 }
 
 func (x *HealthResponse_IngestAgent) GetAgent() string {
@@ -3938,7 +4030,7 @@ type HealthResponse_Integrity struct {
 
 func (x *HealthResponse_Integrity) Reset() {
 	*x = HealthResponse_Integrity{}
-	mi := &file_sentient_proto_msgTypes[47]
+	mi := &file_sentient_proto_msgTypes[48]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3950,7 +4042,7 @@ func (x *HealthResponse_Integrity) String() string {
 func (*HealthResponse_Integrity) ProtoMessage() {}
 
 func (x *HealthResponse_Integrity) ProtoReflect() protoreflect.Message {
-	mi := &file_sentient_proto_msgTypes[47]
+	mi := &file_sentient_proto_msgTypes[48]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3963,7 +4055,7 @@ func (x *HealthResponse_Integrity) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HealthResponse_Integrity.ProtoReflect.Descriptor instead.
 func (*HealthResponse_Integrity) Descriptor() ([]byte, []int) {
-	return file_sentient_proto_rawDescGZIP(), []int{38, 4}
+	return file_sentient_proto_rawDescGZIP(), []int{39, 4}
 }
 
 func (x *HealthResponse_Integrity) GetCheckedAt() *timestamppb.Timestamp {
@@ -4040,7 +4132,7 @@ type HealthResponse_Agent struct {
 
 func (x *HealthResponse_Agent) Reset() {
 	*x = HealthResponse_Agent{}
-	mi := &file_sentient_proto_msgTypes[48]
+	mi := &file_sentient_proto_msgTypes[49]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4052,7 +4144,7 @@ func (x *HealthResponse_Agent) String() string {
 func (*HealthResponse_Agent) ProtoMessage() {}
 
 func (x *HealthResponse_Agent) ProtoReflect() protoreflect.Message {
-	mi := &file_sentient_proto_msgTypes[48]
+	mi := &file_sentient_proto_msgTypes[49]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4065,7 +4157,7 @@ func (x *HealthResponse_Agent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HealthResponse_Agent.ProtoReflect.Descriptor instead.
 func (*HealthResponse_Agent) Descriptor() ([]byte, []int) {
-	return file_sentient_proto_rawDescGZIP(), []int{38, 5}
+	return file_sentient_proto_rawDescGZIP(), []int{39, 5}
 }
 
 func (x *HealthResponse_Agent) GetAgent() string {
@@ -4101,7 +4193,7 @@ type HealthResponse_LiveSession struct {
 
 func (x *HealthResponse_LiveSession) Reset() {
 	*x = HealthResponse_LiveSession{}
-	mi := &file_sentient_proto_msgTypes[49]
+	mi := &file_sentient_proto_msgTypes[50]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4113,7 +4205,7 @@ func (x *HealthResponse_LiveSession) String() string {
 func (*HealthResponse_LiveSession) ProtoMessage() {}
 
 func (x *HealthResponse_LiveSession) ProtoReflect() protoreflect.Message {
-	mi := &file_sentient_proto_msgTypes[49]
+	mi := &file_sentient_proto_msgTypes[50]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4126,7 +4218,7 @@ func (x *HealthResponse_LiveSession) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HealthResponse_LiveSession.ProtoReflect.Descriptor instead.
 func (*HealthResponse_LiveSession) Descriptor() ([]byte, []int) {
-	return file_sentient_proto_rawDescGZIP(), []int{38, 6}
+	return file_sentient_proto_rawDescGZIP(), []int{39, 6}
 }
 
 func (x *HealthResponse_LiveSession) GetSessionId() string {
@@ -4168,7 +4260,7 @@ type HealthResponse_Sudo struct {
 
 func (x *HealthResponse_Sudo) Reset() {
 	*x = HealthResponse_Sudo{}
-	mi := &file_sentient_proto_msgTypes[50]
+	mi := &file_sentient_proto_msgTypes[51]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4180,7 +4272,7 @@ func (x *HealthResponse_Sudo) String() string {
 func (*HealthResponse_Sudo) ProtoMessage() {}
 
 func (x *HealthResponse_Sudo) ProtoReflect() protoreflect.Message {
-	mi := &file_sentient_proto_msgTypes[50]
+	mi := &file_sentient_proto_msgTypes[51]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4193,7 +4285,7 @@ func (x *HealthResponse_Sudo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HealthResponse_Sudo.ProtoReflect.Descriptor instead.
 func (*HealthResponse_Sudo) Descriptor() ([]byte, []int) {
-	return file_sentient_proto_rawDescGZIP(), []int{38, 7}
+	return file_sentient_proto_rawDescGZIP(), []int{39, 7}
 }
 
 func (x *HealthResponse_Sudo) GetChecked() bool {
@@ -4231,7 +4323,7 @@ type HealthResponse_Capture struct {
 
 func (x *HealthResponse_Capture) Reset() {
 	*x = HealthResponse_Capture{}
-	mi := &file_sentient_proto_msgTypes[51]
+	mi := &file_sentient_proto_msgTypes[52]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4243,7 +4335,7 @@ func (x *HealthResponse_Capture) String() string {
 func (*HealthResponse_Capture) ProtoMessage() {}
 
 func (x *HealthResponse_Capture) ProtoReflect() protoreflect.Message {
-	mi := &file_sentient_proto_msgTypes[51]
+	mi := &file_sentient_proto_msgTypes[52]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4256,7 +4348,7 @@ func (x *HealthResponse_Capture) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HealthResponse_Capture.ProtoReflect.Descriptor instead.
 func (*HealthResponse_Capture) Descriptor() ([]byte, []int) {
-	return file_sentient_proto_rawDescGZIP(), []int{38, 8}
+	return file_sentient_proto_rawDescGZIP(), []int{39, 8}
 }
 
 func (x *HealthResponse_Capture) GetEnabled() bool {
@@ -4332,7 +4424,7 @@ type HealthResponse_Collector struct {
 
 func (x *HealthResponse_Collector) Reset() {
 	*x = HealthResponse_Collector{}
-	mi := &file_sentient_proto_msgTypes[52]
+	mi := &file_sentient_proto_msgTypes[53]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4344,7 +4436,7 @@ func (x *HealthResponse_Collector) String() string {
 func (*HealthResponse_Collector) ProtoMessage() {}
 
 func (x *HealthResponse_Collector) ProtoReflect() protoreflect.Message {
-	mi := &file_sentient_proto_msgTypes[52]
+	mi := &file_sentient_proto_msgTypes[53]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4357,7 +4449,7 @@ func (x *HealthResponse_Collector) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HealthResponse_Collector.ProtoReflect.Descriptor instead.
 func (*HealthResponse_Collector) Descriptor() ([]byte, []int) {
-	return file_sentient_proto_rawDescGZIP(), []int{38, 9}
+	return file_sentient_proto_rawDescGZIP(), []int{39, 9}
 }
 
 func (x *HealthResponse_Collector) GetOn() bool {
@@ -4520,7 +4612,7 @@ type HealthResponse_Collector_Gap struct {
 
 func (x *HealthResponse_Collector_Gap) Reset() {
 	*x = HealthResponse_Collector_Gap{}
-	mi := &file_sentient_proto_msgTypes[53]
+	mi := &file_sentient_proto_msgTypes[54]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4532,7 +4624,7 @@ func (x *HealthResponse_Collector_Gap) String() string {
 func (*HealthResponse_Collector_Gap) ProtoMessage() {}
 
 func (x *HealthResponse_Collector_Gap) ProtoReflect() protoreflect.Message {
-	mi := &file_sentient_proto_msgTypes[53]
+	mi := &file_sentient_proto_msgTypes[54]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4545,7 +4637,7 @@ func (x *HealthResponse_Collector_Gap) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HealthResponse_Collector_Gap.ProtoReflect.Descriptor instead.
 func (*HealthResponse_Collector_Gap) Descriptor() ([]byte, []int) {
-	return file_sentient_proto_rawDescGZIP(), []int{38, 9, 0}
+	return file_sentient_proto_rawDescGZIP(), []int{39, 9, 0}
 }
 
 func (x *HealthResponse_Collector_Gap) GetSet() bool {
@@ -4587,7 +4679,7 @@ var File_sentient_proto protoreflect.FileDescriptor
 
 const file_sentient_proto_rawDesc = "" +
 	"\n" +
-	"\x0esentient.proto\x12\vsentient.v1\x1a\x1egoogle/protobuf/duration.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xce\x03\n" +
+	"\x0esentient.proto\x12\vsentient.v1\x1a\x1egoogle/protobuf/duration.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\x8c\x04\n" +
 	"\x05Alert\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x12*\n" +
 	"\x02at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\x02at\x12\x1a\n" +
@@ -4608,7 +4700,10 @@ const file_sentient_proto_rawDesc = "" +
 	"\x05agent\x18\x0e \x01(\tR\x05agent\x12\x12\n" +
 	"\x04repo\x18\x0f \x01(\tR\x04repo\x12\x1d\n" +
 	"\n" +
-	"session_id\x18\x10 \x01(\tR\tsessionId\"\\\n" +
+	"session_id\x18\x10 \x01(\tR\tsessionId\x12\x14\n" +
+	"\x05title\x18\x11 \x01(\tR\x05title\x12\x10\n" +
+	"\x03why\x18\x12 \x01(\tR\x03why\x12\x14\n" +
+	"\x05count\x18\x13 \x01(\x03R\x05count\"\\\n" +
 	"\x10AlertListRequest\x12\x16\n" +
 	"\x06status\x18\x01 \x01(\tR\x06status\x12\x1a\n" +
 	"\bseverity\x18\x02 \x01(\tR\bseverity\x12\x14\n" +
@@ -4623,12 +4718,18 @@ const file_sentient_proto_rawDesc = "" +
 	"\bopen_low\x18\x06 \x01(\x03R\aopenLow\x12*\n" +
 	"\x06alerts\x18\a \x03(\v2\x12.sentient.v1.AlertR\x06alerts\"$\n" +
 	"\x12AlertDetailRequest\x12\x0e\n" +
-	"\x02id\x18\x01 \x01(\x03R\x02id\"\xa1\x01\n" +
+	"\x02id\x18\x01 \x01(\x03R\x02id\"\x82\x02\n" +
 	"\x13AlertDetailResponse\x12A\n" +
 	"\x0ehistory_begins\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\rhistoryBegins\x12(\n" +
 	"\x05alert\x18\x02 \x01(\v2\x12.sentient.v1.AlertR\x05alert\x12\x1d\n" +
 	"\n" +
-	"raw_record\x18\x03 \x01(\tR\trawRecord\"@\n" +
+	"raw_record\x18\x03 \x01(\tR\trawRecord\x12#\n" +
+	"\rrules_version\x18\x04 \x01(\x03R\frulesVersion\x12:\n" +
+	"\falso_matched\x18\x05 \x03(\v2\x17.sentient.v1.AlertMatchR\valsoMatched\"<\n" +
+	"\n" +
+	"AlertMatch\x12\x12\n" +
+	"\x04rule\x18\x01 \x01(\tR\x04rule\x12\x1a\n" +
+	"\bseverity\x18\x02 \x01(\tR\bseverity\"@\n" +
 	"\x12ReviewAlertRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x12\x1a\n" +
 	"\breviewed\x18\x02 \x01(\bR\breviewed\"\x15\n" +
@@ -5055,192 +5156,194 @@ func file_sentient_proto_rawDescGZIP() []byte {
 	return file_sentient_proto_rawDescData
 }
 
-var file_sentient_proto_msgTypes = make([]protoimpl.MessageInfo, 54)
+var file_sentient_proto_msgTypes = make([]protoimpl.MessageInfo, 55)
 var file_sentient_proto_goTypes = []any{
 	(*Alert)(nil),                        // 0: sentient.v1.Alert
 	(*AlertListRequest)(nil),             // 1: sentient.v1.AlertListRequest
 	(*AlertListResponse)(nil),            // 2: sentient.v1.AlertListResponse
 	(*AlertDetailRequest)(nil),           // 3: sentient.v1.AlertDetailRequest
 	(*AlertDetailResponse)(nil),          // 4: sentient.v1.AlertDetailResponse
-	(*ReviewAlertRequest)(nil),           // 5: sentient.v1.ReviewAlertRequest
-	(*ReviewAlertResponse)(nil),          // 6: sentient.v1.ReviewAlertResponse
-	(*ActivityListRequest)(nil),          // 7: sentient.v1.ActivityListRequest
-	(*ActivityEvent)(nil),                // 8: sentient.v1.ActivityEvent
-	(*ActivityListResponse)(nil),         // 9: sentient.v1.ActivityListResponse
-	(*SessionListRequest)(nil),           // 10: sentient.v1.SessionListRequest
-	(*SessionListRow)(nil),               // 11: sentient.v1.SessionListRow
-	(*SessionListResponse)(nil),          // 12: sentient.v1.SessionListResponse
-	(*SessionSummary)(nil),               // 13: sentient.v1.SessionSummary
-	(*SessionOption)(nil),                // 14: sentient.v1.SessionOption
-	(*PromptWindowRequest)(nil),          // 15: sentient.v1.PromptWindowRequest
-	(*PromptWindowResponse)(nil),         // 16: sentient.v1.PromptWindowResponse
-	(*SessionDetailRequest)(nil),         // 17: sentient.v1.SessionDetailRequest
-	(*Subagent)(nil),                     // 18: sentient.v1.Subagent
-	(*SessionDetailResponse)(nil),        // 19: sentient.v1.SessionDetailResponse
-	(*PromptDetailRequest)(nil),          // 20: sentient.v1.PromptDetailRequest
-	(*DiffLine)(nil),                     // 21: sentient.v1.DiffLine
-	(*FileChange)(nil),                   // 22: sentient.v1.FileChange
-	(*Step)(nil),                         // 23: sentient.v1.Step
-	(*EvidenceCounts)(nil),               // 24: sentient.v1.EvidenceCounts
-	(*AgentRow)(nil),                     // 25: sentient.v1.AgentRow
-	(*ListAgentsRequest)(nil),            // 26: sentient.v1.ListAgentsRequest
-	(*ListAgentsResponse)(nil),           // 27: sentient.v1.ListAgentsResponse
-	(*AgentDetailRequest)(nil),           // 28: sentient.v1.AgentDetailRequest
-	(*BackgroundRun)(nil),                // 29: sentient.v1.BackgroundRun
-	(*BackgroundGroup)(nil),              // 30: sentient.v1.BackgroundGroup
-	(*AgentDetailResponse)(nil),          // 31: sentient.v1.AgentDetailResponse
-	(*AgentTimelineRequest)(nil),         // 32: sentient.v1.AgentTimelineRequest
-	(*AgentTimelineResponse)(nil),        // 33: sentient.v1.AgentTimelineResponse
-	(*PromptDetailResponse)(nil),         // 34: sentient.v1.PromptDetailResponse
-	(*Gap)(nil),                          // 35: sentient.v1.Gap
-	(*HealthRequest)(nil),                // 36: sentient.v1.HealthRequest
-	(*NamedCount)(nil),                   // 37: sentient.v1.NamedCount
-	(*HealthResponse)(nil),               // 38: sentient.v1.HealthResponse
-	(*StatusRequest)(nil),                // 39: sentient.v1.StatusRequest
-	(*ActivityRow)(nil),                  // 40: sentient.v1.ActivityRow
-	(*Prompt)(nil),                       // 41: sentient.v1.Prompt
-	(*StatusResponse)(nil),               // 42: sentient.v1.StatusResponse
-	(*HealthResponse_Daemon)(nil),        // 43: sentient.v1.HealthResponse.Daemon
-	(*HealthResponse_API)(nil),           // 44: sentient.v1.HealthResponse.API
-	(*HealthResponse_Storage)(nil),       // 45: sentient.v1.HealthResponse.Storage
-	(*HealthResponse_IngestAgent)(nil),   // 46: sentient.v1.HealthResponse.IngestAgent
-	(*HealthResponse_Integrity)(nil),     // 47: sentient.v1.HealthResponse.Integrity
-	(*HealthResponse_Agent)(nil),         // 48: sentient.v1.HealthResponse.Agent
-	(*HealthResponse_LiveSession)(nil),   // 49: sentient.v1.HealthResponse.LiveSession
-	(*HealthResponse_Sudo)(nil),          // 50: sentient.v1.HealthResponse.Sudo
-	(*HealthResponse_Capture)(nil),       // 51: sentient.v1.HealthResponse.Capture
-	(*HealthResponse_Collector)(nil),     // 52: sentient.v1.HealthResponse.Collector
-	(*HealthResponse_Collector_Gap)(nil), // 53: sentient.v1.HealthResponse.Collector.Gap
-	(*timestamppb.Timestamp)(nil),        // 54: google.protobuf.Timestamp
-	(*durationpb.Duration)(nil),          // 55: google.protobuf.Duration
+	(*AlertMatch)(nil),                   // 5: sentient.v1.AlertMatch
+	(*ReviewAlertRequest)(nil),           // 6: sentient.v1.ReviewAlertRequest
+	(*ReviewAlertResponse)(nil),          // 7: sentient.v1.ReviewAlertResponse
+	(*ActivityListRequest)(nil),          // 8: sentient.v1.ActivityListRequest
+	(*ActivityEvent)(nil),                // 9: sentient.v1.ActivityEvent
+	(*ActivityListResponse)(nil),         // 10: sentient.v1.ActivityListResponse
+	(*SessionListRequest)(nil),           // 11: sentient.v1.SessionListRequest
+	(*SessionListRow)(nil),               // 12: sentient.v1.SessionListRow
+	(*SessionListResponse)(nil),          // 13: sentient.v1.SessionListResponse
+	(*SessionSummary)(nil),               // 14: sentient.v1.SessionSummary
+	(*SessionOption)(nil),                // 15: sentient.v1.SessionOption
+	(*PromptWindowRequest)(nil),          // 16: sentient.v1.PromptWindowRequest
+	(*PromptWindowResponse)(nil),         // 17: sentient.v1.PromptWindowResponse
+	(*SessionDetailRequest)(nil),         // 18: sentient.v1.SessionDetailRequest
+	(*Subagent)(nil),                     // 19: sentient.v1.Subagent
+	(*SessionDetailResponse)(nil),        // 20: sentient.v1.SessionDetailResponse
+	(*PromptDetailRequest)(nil),          // 21: sentient.v1.PromptDetailRequest
+	(*DiffLine)(nil),                     // 22: sentient.v1.DiffLine
+	(*FileChange)(nil),                   // 23: sentient.v1.FileChange
+	(*Step)(nil),                         // 24: sentient.v1.Step
+	(*EvidenceCounts)(nil),               // 25: sentient.v1.EvidenceCounts
+	(*AgentRow)(nil),                     // 26: sentient.v1.AgentRow
+	(*ListAgentsRequest)(nil),            // 27: sentient.v1.ListAgentsRequest
+	(*ListAgentsResponse)(nil),           // 28: sentient.v1.ListAgentsResponse
+	(*AgentDetailRequest)(nil),           // 29: sentient.v1.AgentDetailRequest
+	(*BackgroundRun)(nil),                // 30: sentient.v1.BackgroundRun
+	(*BackgroundGroup)(nil),              // 31: sentient.v1.BackgroundGroup
+	(*AgentDetailResponse)(nil),          // 32: sentient.v1.AgentDetailResponse
+	(*AgentTimelineRequest)(nil),         // 33: sentient.v1.AgentTimelineRequest
+	(*AgentTimelineResponse)(nil),        // 34: sentient.v1.AgentTimelineResponse
+	(*PromptDetailResponse)(nil),         // 35: sentient.v1.PromptDetailResponse
+	(*Gap)(nil),                          // 36: sentient.v1.Gap
+	(*HealthRequest)(nil),                // 37: sentient.v1.HealthRequest
+	(*NamedCount)(nil),                   // 38: sentient.v1.NamedCount
+	(*HealthResponse)(nil),               // 39: sentient.v1.HealthResponse
+	(*StatusRequest)(nil),                // 40: sentient.v1.StatusRequest
+	(*ActivityRow)(nil),                  // 41: sentient.v1.ActivityRow
+	(*Prompt)(nil),                       // 42: sentient.v1.Prompt
+	(*StatusResponse)(nil),               // 43: sentient.v1.StatusResponse
+	(*HealthResponse_Daemon)(nil),        // 44: sentient.v1.HealthResponse.Daemon
+	(*HealthResponse_API)(nil),           // 45: sentient.v1.HealthResponse.API
+	(*HealthResponse_Storage)(nil),       // 46: sentient.v1.HealthResponse.Storage
+	(*HealthResponse_IngestAgent)(nil),   // 47: sentient.v1.HealthResponse.IngestAgent
+	(*HealthResponse_Integrity)(nil),     // 48: sentient.v1.HealthResponse.Integrity
+	(*HealthResponse_Agent)(nil),         // 49: sentient.v1.HealthResponse.Agent
+	(*HealthResponse_LiveSession)(nil),   // 50: sentient.v1.HealthResponse.LiveSession
+	(*HealthResponse_Sudo)(nil),          // 51: sentient.v1.HealthResponse.Sudo
+	(*HealthResponse_Capture)(nil),       // 52: sentient.v1.HealthResponse.Capture
+	(*HealthResponse_Collector)(nil),     // 53: sentient.v1.HealthResponse.Collector
+	(*HealthResponse_Collector_Gap)(nil), // 54: sentient.v1.HealthResponse.Collector.Gap
+	(*timestamppb.Timestamp)(nil),        // 55: google.protobuf.Timestamp
+	(*durationpb.Duration)(nil),          // 56: google.protobuf.Duration
 }
 var file_sentient_proto_depIdxs = []int32{
-	54,  // 0: sentient.v1.Alert.at:type_name -> google.protobuf.Timestamp
-	54,  // 1: sentient.v1.Alert.reviewed_at:type_name -> google.protobuf.Timestamp
-	54,  // 2: sentient.v1.AlertListResponse.history_begins:type_name -> google.protobuf.Timestamp
+	55,  // 0: sentient.v1.Alert.at:type_name -> google.protobuf.Timestamp
+	55,  // 1: sentient.v1.Alert.reviewed_at:type_name -> google.protobuf.Timestamp
+	55,  // 2: sentient.v1.AlertListResponse.history_begins:type_name -> google.protobuf.Timestamp
 	0,   // 3: sentient.v1.AlertListResponse.alerts:type_name -> sentient.v1.Alert
-	54,  // 4: sentient.v1.AlertDetailResponse.history_begins:type_name -> google.protobuf.Timestamp
+	55,  // 4: sentient.v1.AlertDetailResponse.history_begins:type_name -> google.protobuf.Timestamp
 	0,   // 5: sentient.v1.AlertDetailResponse.alert:type_name -> sentient.v1.Alert
-	54,  // 6: sentient.v1.ActivityEvent.at:type_name -> google.protobuf.Timestamp
-	54,  // 7: sentient.v1.ActivityListResponse.history_begins:type_name -> google.protobuf.Timestamp
-	54,  // 8: sentient.v1.ActivityListResponse.from:type_name -> google.protobuf.Timestamp
-	54,  // 9: sentient.v1.ActivityListResponse.to:type_name -> google.protobuf.Timestamp
-	40,  // 10: sentient.v1.ActivityListResponse.rows:type_name -> sentient.v1.ActivityRow
-	8,   // 11: sentient.v1.ActivityListResponse.events:type_name -> sentient.v1.ActivityEvent
-	13,  // 12: sentient.v1.SessionListRow.summary:type_name -> sentient.v1.SessionSummary
-	54,  // 13: sentient.v1.SessionListResponse.history_begins:type_name -> google.protobuf.Timestamp
-	11,  // 14: sentient.v1.SessionListResponse.sessions:type_name -> sentient.v1.SessionListRow
-	54,  // 15: sentient.v1.SessionSummary.started:type_name -> google.protobuf.Timestamp
-	54,  // 16: sentient.v1.SessionSummary.last_activity:type_name -> google.protobuf.Timestamp
-	54,  // 17: sentient.v1.PromptWindowRequest.before:type_name -> google.protobuf.Timestamp
-	54,  // 18: sentient.v1.PromptWindowResponse.history_begins:type_name -> google.protobuf.Timestamp
-	41,  // 19: sentient.v1.PromptWindowResponse.prompts:type_name -> sentient.v1.Prompt
-	13,  // 20: sentient.v1.PromptWindowResponse.sessions:type_name -> sentient.v1.SessionSummary
-	54,  // 21: sentient.v1.PromptWindowResponse.oldest:type_name -> google.protobuf.Timestamp
-	14,  // 22: sentient.v1.PromptWindowResponse.menu:type_name -> sentient.v1.SessionOption
-	54,  // 23: sentient.v1.Subagent.at:type_name -> google.protobuf.Timestamp
-	54,  // 24: sentient.v1.SessionDetailResponse.history_begins:type_name -> google.protobuf.Timestamp
-	54,  // 25: sentient.v1.SessionDetailResponse.started:type_name -> google.protobuf.Timestamp
-	54,  // 26: sentient.v1.SessionDetailResponse.last_activity:type_name -> google.protobuf.Timestamp
-	41,  // 27: sentient.v1.SessionDetailResponse.prompts:type_name -> sentient.v1.Prompt
-	40,  // 28: sentient.v1.SessionDetailResponse.activity:type_name -> sentient.v1.ActivityRow
-	18,  // 29: sentient.v1.SessionDetailResponse.subagents:type_name -> sentient.v1.Subagent
-	54,  // 30: sentient.v1.FileChange.first:type_name -> google.protobuf.Timestamp
-	21,  // 31: sentient.v1.FileChange.diff:type_name -> sentient.v1.DiffLine
-	55,  // 32: sentient.v1.Step.offset:type_name -> google.protobuf.Duration
-	54,  // 33: sentient.v1.AgentRow.started:type_name -> google.protobuf.Timestamp
-	54,  // 34: sentient.v1.AgentRow.stopped:type_name -> google.protobuf.Timestamp
-	25,  // 35: sentient.v1.ListAgentsResponse.agents:type_name -> sentient.v1.AgentRow
-	54,  // 36: sentient.v1.BackgroundRun.at:type_name -> google.protobuf.Timestamp
-	54,  // 37: sentient.v1.BackgroundGroup.first:type_name -> google.protobuf.Timestamp
-	54,  // 38: sentient.v1.BackgroundGroup.last:type_name -> google.protobuf.Timestamp
-	29,  // 39: sentient.v1.BackgroundGroup.latest:type_name -> sentient.v1.BackgroundRun
-	25,  // 40: sentient.v1.AgentDetailResponse.agent:type_name -> sentient.v1.AgentRow
-	30,  // 41: sentient.v1.AgentDetailResponse.groups:type_name -> sentient.v1.BackgroundGroup
-	54,  // 42: sentient.v1.AgentTimelineRequest.from:type_name -> google.protobuf.Timestamp
-	54,  // 43: sentient.v1.AgentTimelineRequest.to:type_name -> google.protobuf.Timestamp
-	29,  // 44: sentient.v1.AgentTimelineResponse.runs:type_name -> sentient.v1.BackgroundRun
-	54,  // 45: sentient.v1.PromptDetailResponse.history_begins:type_name -> google.protobuf.Timestamp
-	41,  // 46: sentient.v1.PromptDetailResponse.prompt:type_name -> sentient.v1.Prompt
-	40,  // 47: sentient.v1.PromptDetailResponse.activity:type_name -> sentient.v1.ActivityRow
-	22,  // 48: sentient.v1.PromptDetailResponse.files:type_name -> sentient.v1.FileChange
-	23,  // 49: sentient.v1.PromptDetailResponse.steps:type_name -> sentient.v1.Step
-	54,  // 50: sentient.v1.PromptDetailResponse.reply_at:type_name -> google.protobuf.Timestamp
-	24,  // 51: sentient.v1.PromptDetailResponse.counts:type_name -> sentient.v1.EvidenceCounts
-	35,  // 52: sentient.v1.PromptDetailResponse.gaps:type_name -> sentient.v1.Gap
-	54,  // 53: sentient.v1.Gap.from:type_name -> google.protobuf.Timestamp
-	54,  // 54: sentient.v1.Gap.to:type_name -> google.protobuf.Timestamp
-	54,  // 55: sentient.v1.HealthResponse.checked_at:type_name -> google.protobuf.Timestamp
-	54,  // 56: sentient.v1.HealthResponse.history_begins:type_name -> google.protobuf.Timestamp
-	43,  // 57: sentient.v1.HealthResponse.daemon:type_name -> sentient.v1.HealthResponse.Daemon
-	44,  // 58: sentient.v1.HealthResponse.api:type_name -> sentient.v1.HealthResponse.API
-	45,  // 59: sentient.v1.HealthResponse.storage:type_name -> sentient.v1.HealthResponse.Storage
-	46,  // 60: sentient.v1.HealthResponse.ingest:type_name -> sentient.v1.HealthResponse.IngestAgent
-	47,  // 61: sentient.v1.HealthResponse.integrity:type_name -> sentient.v1.HealthResponse.Integrity
-	48,  // 62: sentient.v1.HealthResponse.agents:type_name -> sentient.v1.HealthResponse.Agent
-	49,  // 63: sentient.v1.HealthResponse.live:type_name -> sentient.v1.HealthResponse.LiveSession
-	50,  // 64: sentient.v1.HealthResponse.sudo:type_name -> sentient.v1.HealthResponse.Sudo
-	51,  // 65: sentient.v1.HealthResponse.capture:type_name -> sentient.v1.HealthResponse.Capture
-	52,  // 66: sentient.v1.HealthResponse.collector:type_name -> sentient.v1.HealthResponse.Collector
-	54,  // 67: sentient.v1.StatusRequest.from:type_name -> google.protobuf.Timestamp
-	54,  // 68: sentient.v1.StatusRequest.to:type_name -> google.protobuf.Timestamp
-	54,  // 69: sentient.v1.Prompt.started:type_name -> google.protobuf.Timestamp
-	55,  // 70: sentient.v1.Prompt.duration:type_name -> google.protobuf.Duration
-	54,  // 71: sentient.v1.StatusResponse.history_begins:type_name -> google.protobuf.Timestamp
-	40,  // 72: sentient.v1.StatusResponse.activity:type_name -> sentient.v1.ActivityRow
-	41,  // 73: sentient.v1.StatusResponse.prompts:type_name -> sentient.v1.Prompt
-	54,  // 74: sentient.v1.HealthResponse.Daemon.started:type_name -> google.protobuf.Timestamp
-	55,  // 75: sentient.v1.HealthResponse.Daemon.cpu_window:type_name -> google.protobuf.Duration
-	54,  // 76: sentient.v1.HealthResponse.API.since:type_name -> google.protobuf.Timestamp
-	55,  // 77: sentient.v1.HealthResponse.API.p50:type_name -> google.protobuf.Duration
-	55,  // 78: sentient.v1.HealthResponse.API.p95:type_name -> google.protobuf.Duration
-	55,  // 79: sentient.v1.HealthResponse.API.p99:type_name -> google.protobuf.Duration
-	37,  // 80: sentient.v1.HealthResponse.API.errors_by_code:type_name -> sentient.v1.NamedCount
-	37,  // 81: sentient.v1.HealthResponse.API.methods:type_name -> sentient.v1.NamedCount
-	54,  // 82: sentient.v1.HealthResponse.Storage.paused_since:type_name -> google.protobuf.Timestamp
-	54,  // 83: sentient.v1.HealthResponse.IngestAgent.last_record:type_name -> google.protobuf.Timestamp
-	54,  // 84: sentient.v1.HealthResponse.Integrity.checked_at:type_name -> google.protobuf.Timestamp
-	54,  // 85: sentient.v1.HealthResponse.Integrity.full_at:type_name -> google.protobuf.Timestamp
-	55,  // 86: sentient.v1.HealthResponse.Integrity.interval:type_name -> google.protobuf.Duration
-	54,  // 87: sentient.v1.HealthResponse.LiveSession.last_activity:type_name -> google.protobuf.Timestamp
-	54,  // 88: sentient.v1.HealthResponse.Capture.policy_installed:type_name -> google.protobuf.Timestamp
-	54,  // 89: sentient.v1.HealthResponse.Collector.since:type_name -> google.protobuf.Timestamp
-	54,  // 90: sentient.v1.HealthResponse.Collector.last_event:type_name -> google.protobuf.Timestamp
-	54,  // 91: sentient.v1.HealthResponse.Collector.first_event:type_name -> google.protobuf.Timestamp
-	53,  // 92: sentient.v1.HealthResponse.Collector.latest:type_name -> sentient.v1.HealthResponse.Collector.Gap
-	54,  // 93: sentient.v1.HealthResponse.Collector.Gap.from:type_name -> google.protobuf.Timestamp
-	54,  // 94: sentient.v1.HealthResponse.Collector.Gap.to:type_name -> google.protobuf.Timestamp
-	39,  // 95: sentient.v1.Sentient.Status:input_type -> sentient.v1.StatusRequest
-	36,  // 96: sentient.v1.Sentient.Health:input_type -> sentient.v1.HealthRequest
-	20,  // 97: sentient.v1.Sentient.PromptDetail:input_type -> sentient.v1.PromptDetailRequest
-	26,  // 98: sentient.v1.Sentient.ListAgents:input_type -> sentient.v1.ListAgentsRequest
-	28,  // 99: sentient.v1.Sentient.AgentDetail:input_type -> sentient.v1.AgentDetailRequest
-	32,  // 100: sentient.v1.Sentient.AgentTimeline:input_type -> sentient.v1.AgentTimelineRequest
-	15,  // 101: sentient.v1.Sentient.PromptWindow:input_type -> sentient.v1.PromptWindowRequest
-	17,  // 102: sentient.v1.Sentient.SessionDetail:input_type -> sentient.v1.SessionDetailRequest
-	10,  // 103: sentient.v1.Sentient.SessionList:input_type -> sentient.v1.SessionListRequest
-	7,   // 104: sentient.v1.Sentient.ActivityList:input_type -> sentient.v1.ActivityListRequest
-	1,   // 105: sentient.v1.Sentient.AlertList:input_type -> sentient.v1.AlertListRequest
-	3,   // 106: sentient.v1.Sentient.AlertDetail:input_type -> sentient.v1.AlertDetailRequest
-	5,   // 107: sentient.v1.Sentient.ReviewAlert:input_type -> sentient.v1.ReviewAlertRequest
-	42,  // 108: sentient.v1.Sentient.Status:output_type -> sentient.v1.StatusResponse
-	38,  // 109: sentient.v1.Sentient.Health:output_type -> sentient.v1.HealthResponse
-	34,  // 110: sentient.v1.Sentient.PromptDetail:output_type -> sentient.v1.PromptDetailResponse
-	27,  // 111: sentient.v1.Sentient.ListAgents:output_type -> sentient.v1.ListAgentsResponse
-	31,  // 112: sentient.v1.Sentient.AgentDetail:output_type -> sentient.v1.AgentDetailResponse
-	33,  // 113: sentient.v1.Sentient.AgentTimeline:output_type -> sentient.v1.AgentTimelineResponse
-	16,  // 114: sentient.v1.Sentient.PromptWindow:output_type -> sentient.v1.PromptWindowResponse
-	19,  // 115: sentient.v1.Sentient.SessionDetail:output_type -> sentient.v1.SessionDetailResponse
-	12,  // 116: sentient.v1.Sentient.SessionList:output_type -> sentient.v1.SessionListResponse
-	9,   // 117: sentient.v1.Sentient.ActivityList:output_type -> sentient.v1.ActivityListResponse
-	2,   // 118: sentient.v1.Sentient.AlertList:output_type -> sentient.v1.AlertListResponse
-	4,   // 119: sentient.v1.Sentient.AlertDetail:output_type -> sentient.v1.AlertDetailResponse
-	6,   // 120: sentient.v1.Sentient.ReviewAlert:output_type -> sentient.v1.ReviewAlertResponse
-	108, // [108:121] is the sub-list for method output_type
-	95,  // [95:108] is the sub-list for method input_type
-	95,  // [95:95] is the sub-list for extension type_name
-	95,  // [95:95] is the sub-list for extension extendee
-	0,   // [0:95] is the sub-list for field type_name
+	5,   // 6: sentient.v1.AlertDetailResponse.also_matched:type_name -> sentient.v1.AlertMatch
+	55,  // 7: sentient.v1.ActivityEvent.at:type_name -> google.protobuf.Timestamp
+	55,  // 8: sentient.v1.ActivityListResponse.history_begins:type_name -> google.protobuf.Timestamp
+	55,  // 9: sentient.v1.ActivityListResponse.from:type_name -> google.protobuf.Timestamp
+	55,  // 10: sentient.v1.ActivityListResponse.to:type_name -> google.protobuf.Timestamp
+	41,  // 11: sentient.v1.ActivityListResponse.rows:type_name -> sentient.v1.ActivityRow
+	9,   // 12: sentient.v1.ActivityListResponse.events:type_name -> sentient.v1.ActivityEvent
+	14,  // 13: sentient.v1.SessionListRow.summary:type_name -> sentient.v1.SessionSummary
+	55,  // 14: sentient.v1.SessionListResponse.history_begins:type_name -> google.protobuf.Timestamp
+	12,  // 15: sentient.v1.SessionListResponse.sessions:type_name -> sentient.v1.SessionListRow
+	55,  // 16: sentient.v1.SessionSummary.started:type_name -> google.protobuf.Timestamp
+	55,  // 17: sentient.v1.SessionSummary.last_activity:type_name -> google.protobuf.Timestamp
+	55,  // 18: sentient.v1.PromptWindowRequest.before:type_name -> google.protobuf.Timestamp
+	55,  // 19: sentient.v1.PromptWindowResponse.history_begins:type_name -> google.protobuf.Timestamp
+	42,  // 20: sentient.v1.PromptWindowResponse.prompts:type_name -> sentient.v1.Prompt
+	14,  // 21: sentient.v1.PromptWindowResponse.sessions:type_name -> sentient.v1.SessionSummary
+	55,  // 22: sentient.v1.PromptWindowResponse.oldest:type_name -> google.protobuf.Timestamp
+	15,  // 23: sentient.v1.PromptWindowResponse.menu:type_name -> sentient.v1.SessionOption
+	55,  // 24: sentient.v1.Subagent.at:type_name -> google.protobuf.Timestamp
+	55,  // 25: sentient.v1.SessionDetailResponse.history_begins:type_name -> google.protobuf.Timestamp
+	55,  // 26: sentient.v1.SessionDetailResponse.started:type_name -> google.protobuf.Timestamp
+	55,  // 27: sentient.v1.SessionDetailResponse.last_activity:type_name -> google.protobuf.Timestamp
+	42,  // 28: sentient.v1.SessionDetailResponse.prompts:type_name -> sentient.v1.Prompt
+	41,  // 29: sentient.v1.SessionDetailResponse.activity:type_name -> sentient.v1.ActivityRow
+	19,  // 30: sentient.v1.SessionDetailResponse.subagents:type_name -> sentient.v1.Subagent
+	55,  // 31: sentient.v1.FileChange.first:type_name -> google.protobuf.Timestamp
+	22,  // 32: sentient.v1.FileChange.diff:type_name -> sentient.v1.DiffLine
+	56,  // 33: sentient.v1.Step.offset:type_name -> google.protobuf.Duration
+	55,  // 34: sentient.v1.AgentRow.started:type_name -> google.protobuf.Timestamp
+	55,  // 35: sentient.v1.AgentRow.stopped:type_name -> google.protobuf.Timestamp
+	26,  // 36: sentient.v1.ListAgentsResponse.agents:type_name -> sentient.v1.AgentRow
+	55,  // 37: sentient.v1.BackgroundRun.at:type_name -> google.protobuf.Timestamp
+	55,  // 38: sentient.v1.BackgroundGroup.first:type_name -> google.protobuf.Timestamp
+	55,  // 39: sentient.v1.BackgroundGroup.last:type_name -> google.protobuf.Timestamp
+	30,  // 40: sentient.v1.BackgroundGroup.latest:type_name -> sentient.v1.BackgroundRun
+	26,  // 41: sentient.v1.AgentDetailResponse.agent:type_name -> sentient.v1.AgentRow
+	31,  // 42: sentient.v1.AgentDetailResponse.groups:type_name -> sentient.v1.BackgroundGroup
+	55,  // 43: sentient.v1.AgentTimelineRequest.from:type_name -> google.protobuf.Timestamp
+	55,  // 44: sentient.v1.AgentTimelineRequest.to:type_name -> google.protobuf.Timestamp
+	30,  // 45: sentient.v1.AgentTimelineResponse.runs:type_name -> sentient.v1.BackgroundRun
+	55,  // 46: sentient.v1.PromptDetailResponse.history_begins:type_name -> google.protobuf.Timestamp
+	42,  // 47: sentient.v1.PromptDetailResponse.prompt:type_name -> sentient.v1.Prompt
+	41,  // 48: sentient.v1.PromptDetailResponse.activity:type_name -> sentient.v1.ActivityRow
+	23,  // 49: sentient.v1.PromptDetailResponse.files:type_name -> sentient.v1.FileChange
+	24,  // 50: sentient.v1.PromptDetailResponse.steps:type_name -> sentient.v1.Step
+	55,  // 51: sentient.v1.PromptDetailResponse.reply_at:type_name -> google.protobuf.Timestamp
+	25,  // 52: sentient.v1.PromptDetailResponse.counts:type_name -> sentient.v1.EvidenceCounts
+	36,  // 53: sentient.v1.PromptDetailResponse.gaps:type_name -> sentient.v1.Gap
+	55,  // 54: sentient.v1.Gap.from:type_name -> google.protobuf.Timestamp
+	55,  // 55: sentient.v1.Gap.to:type_name -> google.protobuf.Timestamp
+	55,  // 56: sentient.v1.HealthResponse.checked_at:type_name -> google.protobuf.Timestamp
+	55,  // 57: sentient.v1.HealthResponse.history_begins:type_name -> google.protobuf.Timestamp
+	44,  // 58: sentient.v1.HealthResponse.daemon:type_name -> sentient.v1.HealthResponse.Daemon
+	45,  // 59: sentient.v1.HealthResponse.api:type_name -> sentient.v1.HealthResponse.API
+	46,  // 60: sentient.v1.HealthResponse.storage:type_name -> sentient.v1.HealthResponse.Storage
+	47,  // 61: sentient.v1.HealthResponse.ingest:type_name -> sentient.v1.HealthResponse.IngestAgent
+	48,  // 62: sentient.v1.HealthResponse.integrity:type_name -> sentient.v1.HealthResponse.Integrity
+	49,  // 63: sentient.v1.HealthResponse.agents:type_name -> sentient.v1.HealthResponse.Agent
+	50,  // 64: sentient.v1.HealthResponse.live:type_name -> sentient.v1.HealthResponse.LiveSession
+	51,  // 65: sentient.v1.HealthResponse.sudo:type_name -> sentient.v1.HealthResponse.Sudo
+	52,  // 66: sentient.v1.HealthResponse.capture:type_name -> sentient.v1.HealthResponse.Capture
+	53,  // 67: sentient.v1.HealthResponse.collector:type_name -> sentient.v1.HealthResponse.Collector
+	55,  // 68: sentient.v1.StatusRequest.from:type_name -> google.protobuf.Timestamp
+	55,  // 69: sentient.v1.StatusRequest.to:type_name -> google.protobuf.Timestamp
+	55,  // 70: sentient.v1.Prompt.started:type_name -> google.protobuf.Timestamp
+	56,  // 71: sentient.v1.Prompt.duration:type_name -> google.protobuf.Duration
+	55,  // 72: sentient.v1.StatusResponse.history_begins:type_name -> google.protobuf.Timestamp
+	41,  // 73: sentient.v1.StatusResponse.activity:type_name -> sentient.v1.ActivityRow
+	42,  // 74: sentient.v1.StatusResponse.prompts:type_name -> sentient.v1.Prompt
+	55,  // 75: sentient.v1.HealthResponse.Daemon.started:type_name -> google.protobuf.Timestamp
+	56,  // 76: sentient.v1.HealthResponse.Daemon.cpu_window:type_name -> google.protobuf.Duration
+	55,  // 77: sentient.v1.HealthResponse.API.since:type_name -> google.protobuf.Timestamp
+	56,  // 78: sentient.v1.HealthResponse.API.p50:type_name -> google.protobuf.Duration
+	56,  // 79: sentient.v1.HealthResponse.API.p95:type_name -> google.protobuf.Duration
+	56,  // 80: sentient.v1.HealthResponse.API.p99:type_name -> google.protobuf.Duration
+	38,  // 81: sentient.v1.HealthResponse.API.errors_by_code:type_name -> sentient.v1.NamedCount
+	38,  // 82: sentient.v1.HealthResponse.API.methods:type_name -> sentient.v1.NamedCount
+	55,  // 83: sentient.v1.HealthResponse.Storage.paused_since:type_name -> google.protobuf.Timestamp
+	55,  // 84: sentient.v1.HealthResponse.IngestAgent.last_record:type_name -> google.protobuf.Timestamp
+	55,  // 85: sentient.v1.HealthResponse.Integrity.checked_at:type_name -> google.protobuf.Timestamp
+	55,  // 86: sentient.v1.HealthResponse.Integrity.full_at:type_name -> google.protobuf.Timestamp
+	56,  // 87: sentient.v1.HealthResponse.Integrity.interval:type_name -> google.protobuf.Duration
+	55,  // 88: sentient.v1.HealthResponse.LiveSession.last_activity:type_name -> google.protobuf.Timestamp
+	55,  // 89: sentient.v1.HealthResponse.Capture.policy_installed:type_name -> google.protobuf.Timestamp
+	55,  // 90: sentient.v1.HealthResponse.Collector.since:type_name -> google.protobuf.Timestamp
+	55,  // 91: sentient.v1.HealthResponse.Collector.last_event:type_name -> google.protobuf.Timestamp
+	55,  // 92: sentient.v1.HealthResponse.Collector.first_event:type_name -> google.protobuf.Timestamp
+	54,  // 93: sentient.v1.HealthResponse.Collector.latest:type_name -> sentient.v1.HealthResponse.Collector.Gap
+	55,  // 94: sentient.v1.HealthResponse.Collector.Gap.from:type_name -> google.protobuf.Timestamp
+	55,  // 95: sentient.v1.HealthResponse.Collector.Gap.to:type_name -> google.protobuf.Timestamp
+	40,  // 96: sentient.v1.Sentient.Status:input_type -> sentient.v1.StatusRequest
+	37,  // 97: sentient.v1.Sentient.Health:input_type -> sentient.v1.HealthRequest
+	21,  // 98: sentient.v1.Sentient.PromptDetail:input_type -> sentient.v1.PromptDetailRequest
+	27,  // 99: sentient.v1.Sentient.ListAgents:input_type -> sentient.v1.ListAgentsRequest
+	29,  // 100: sentient.v1.Sentient.AgentDetail:input_type -> sentient.v1.AgentDetailRequest
+	33,  // 101: sentient.v1.Sentient.AgentTimeline:input_type -> sentient.v1.AgentTimelineRequest
+	16,  // 102: sentient.v1.Sentient.PromptWindow:input_type -> sentient.v1.PromptWindowRequest
+	18,  // 103: sentient.v1.Sentient.SessionDetail:input_type -> sentient.v1.SessionDetailRequest
+	11,  // 104: sentient.v1.Sentient.SessionList:input_type -> sentient.v1.SessionListRequest
+	8,   // 105: sentient.v1.Sentient.ActivityList:input_type -> sentient.v1.ActivityListRequest
+	1,   // 106: sentient.v1.Sentient.AlertList:input_type -> sentient.v1.AlertListRequest
+	3,   // 107: sentient.v1.Sentient.AlertDetail:input_type -> sentient.v1.AlertDetailRequest
+	6,   // 108: sentient.v1.Sentient.ReviewAlert:input_type -> sentient.v1.ReviewAlertRequest
+	43,  // 109: sentient.v1.Sentient.Status:output_type -> sentient.v1.StatusResponse
+	39,  // 110: sentient.v1.Sentient.Health:output_type -> sentient.v1.HealthResponse
+	35,  // 111: sentient.v1.Sentient.PromptDetail:output_type -> sentient.v1.PromptDetailResponse
+	28,  // 112: sentient.v1.Sentient.ListAgents:output_type -> sentient.v1.ListAgentsResponse
+	32,  // 113: sentient.v1.Sentient.AgentDetail:output_type -> sentient.v1.AgentDetailResponse
+	34,  // 114: sentient.v1.Sentient.AgentTimeline:output_type -> sentient.v1.AgentTimelineResponse
+	17,  // 115: sentient.v1.Sentient.PromptWindow:output_type -> sentient.v1.PromptWindowResponse
+	20,  // 116: sentient.v1.Sentient.SessionDetail:output_type -> sentient.v1.SessionDetailResponse
+	13,  // 117: sentient.v1.Sentient.SessionList:output_type -> sentient.v1.SessionListResponse
+	10,  // 118: sentient.v1.Sentient.ActivityList:output_type -> sentient.v1.ActivityListResponse
+	2,   // 119: sentient.v1.Sentient.AlertList:output_type -> sentient.v1.AlertListResponse
+	4,   // 120: sentient.v1.Sentient.AlertDetail:output_type -> sentient.v1.AlertDetailResponse
+	7,   // 121: sentient.v1.Sentient.ReviewAlert:output_type -> sentient.v1.ReviewAlertResponse
+	109, // [109:122] is the sub-list for method output_type
+	96,  // [96:109] is the sub-list for method input_type
+	96,  // [96:96] is the sub-list for extension type_name
+	96,  // [96:96] is the sub-list for extension extendee
+	0,   // [0:96] is the sub-list for field type_name
 }
 
 func init() { file_sentient_proto_init() }
@@ -5254,7 +5357,7 @@ func file_sentient_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_sentient_proto_rawDesc), len(file_sentient_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   54,
+			NumMessages:   55,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

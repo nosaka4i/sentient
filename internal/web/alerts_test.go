@@ -134,7 +134,9 @@ func alertDetailFixture() (*query.AlertDetail, *query.PromptDetail) {
 	pd.Steps[3] = query.Step{N: 4, Resource: "file", Action: "update", Path: "/w/nosaka/ios/Config.plist", Evidence: "log", ActionID: 77}
 	a := alertRow(9, "high", query.AlertOpen, now.Add(-time.Hour))
 	a.ActionID, a.Path, a.PromptID, a.PromptText = 77, "/w/nosaka/ios/Config.plist", 7, "make the build use staging"
-	return &query.AlertDetail{HistoryBegins: now.Add(-48 * time.Hour), Alert: a, RawRecord: `{"type":"assistant","x":"<b>"}`}, pd
+	a.Why, a.Count = "It is outside the project.", 3
+	return &query.AlertDetail{HistoryBegins: now.Add(-48 * time.Hour), Alert: a, RawRecord: `{"type":"assistant","x":"<b>"}`,
+		RulesVersion: 3, AlsoMatched: []query.AlertMatch{{Rule: "agent-log-tamper", Severity: "medium"}}}, pd
 }
 
 func TestAlertDetailPage(t *testing.T) {
@@ -156,7 +158,6 @@ func TestAlertDetailPage(t *testing.T) {
 		`<form method="post" action="/alert/9/review">`,
 		`<input type="hidden" name="reviewed" value="1">`,
 		`>Mark reviewed</button>`,
-		`Revert this change <span class="soon">soon</span>`,
 		`<a class="btn" href="/prompt/7">Open prompt</a>`,
 		// the diff of the file this alert is about
 		`id="h-what">What changed`,
@@ -166,6 +167,11 @@ func TestAlertDetailPage(t *testing.T) {
 		`<li class="step flagged">`,
 		`<span class="tag hi">flagged</span>`,
 		`&hellip; 1 more step</li>`,
+		// the rule engine's sentence and count, and the rule card with its version and the other rule matched
+		`<p class="why">It is outside the project. <span class="count">Happened 3 times in this prompt.</span></p>`,
+		`id="h-rule">Rule`,
+		`<span class="muted">· rules version 3</span>`,
+		`<code>agent-log-tamper</code> <span class="sev sev-medium">Medium</span>`,
 		// evidence, escaped
 		`The agent's own record of this action.`,
 		`{&#34;type&#34;:&#34;assistant&#34;,&#34;x&#34;:&#34;&lt;b&gt;&#34;}`,
@@ -260,6 +266,10 @@ func TestReviewingAnAlert(t *testing.T) {
 	}
 	if resp = post(t, s, "/alert/9/review", own, url.Values{"reviewed": {"0"}}); resp.StatusCode != http.StatusSeeOther || src.reviewed {
 		t.Errorf("reopen: %d reviewed=%v", resp.StatusCode, src.reviewed)
+	}
+	// "no-referrer" makes a browser send "Origin: null" on this form's POST, which the check refuses
+	if got := resp.Header.Get("Referrer-Policy"); got != "same-origin" {
+		t.Errorf("Referrer-Policy = %q, want same-origin so the browser sends the page's origin", got)
 	}
 	// the browser's Sec-Fetch-Site also counts as our own page
 	if resp = post(t, s, "/alert/9/review", map[string]string{"Sec-Fetch-Site": "same-origin"}, url.Values{"reviewed": {"1"}}); resp.StatusCode != http.StatusSeeOther {

@@ -63,7 +63,7 @@
       <a class="tile" href="#trace">
         <span class="lbl"><b>kernel log</b></span>
         <span class="num">{{.Evidence.KernelLog}}</span>
-        <span class="sum" title="seen by the kernel, not in the agent's log">{{if .Evidence.Unreported}}<span class="tag unrep">{{.Evidence.Unreported}} unreported</span>{{else}}&nbsp;{{end}}</span>
+        <span class="sum" title="seen by the kernel, agent did not log">{{if .Evidence.Unreported}}<span class="tag unrep">{{.Evidence.Unreported}} unreported</span>{{else}}&nbsp;{{end}}</span>
       </a>
 {{- end}}
 {{- template "tiles" .Tiles}}

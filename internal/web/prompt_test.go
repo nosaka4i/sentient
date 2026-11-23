@@ -96,7 +96,7 @@ func TestPromptPage(t *testing.T) {
 		// trace: collapsed, a call header with its commands nested, builtin noted, failure tagged
 		`Show all 7 steps`,
 		`<li class="step unclaimed">`,
-		`<span class="note">· not in the agent&#39;s log</span>`,
+		`<span class="note">· agent did not log</span>`,
 		`<span class="note">· not seen by the kernel</span>`,
 		`<li class="step flagged">`,
 		// the files are in a drawer, closed

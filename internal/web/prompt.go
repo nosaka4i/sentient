@@ -402,7 +402,7 @@ func newStepView(s query.Step, top bool) stepView {
 	case s.Unverified:
 		v.Note = "not seen by the kernel"
 	case s.Unreported:
-		v.Note = "not in the agent's log"
+		v.Note = "agent did not log"
 	}
 	return v
 }

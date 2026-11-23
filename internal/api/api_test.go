@@ -72,7 +72,10 @@ func startServer(t *testing.T) string {
 		t.Fatal(err)
 	}
 	// one open alert on the action above
-	if _, err := st.DB.Exec(`INSERT INTO alerts (action_id, ts, severity, rule, status) SELECT id, ts, 'medium', 'outside-read', 'open' FROM actions LIMIT 1`); err != nil {
+	if _, err := st.DB.Exec(`INSERT INTO alerts (action_id, ts, severity, rule, status, title, why, count, rules_version) SELECT id, ts, 'medium', 'outside-read', 'open', 'Agent read a file outside the project', 'It is not in git.', 3, 7 FROM actions LIMIT 1`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.DB.Exec(`INSERT INTO alert_matches (alert_id, rule, severity) SELECT id, rule, severity FROM alerts UNION ALL SELECT id, 'other-rule', 'low' FROM alerts`); err != nil {
 		t.Fatal(err)
 	}
 

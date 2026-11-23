@@ -47,7 +47,10 @@ func (s *Server) AlertDetail(ctx context.Context, req *sentientpb.AlertDetailReq
 	if err != nil {
 		return nil, status.Errorf(codes.Internal, "alert detail: %v", err)
 	}
-	r := &sentientpb.AlertDetailResponse{Alert: alertToProto(d.Alert), RawRecord: d.RawRecord}
+	r := &sentientpb.AlertDetailResponse{Alert: alertToProto(d.Alert), RawRecord: d.RawRecord, RulesVersion: d.RulesVersion}
+	for _, m := range d.AlsoMatched {
+		r.AlsoMatched = append(r.AlsoMatched, &sentientpb.AlertMatch{Rule: m.Rule, Severity: m.Severity})
+	}
 	if !d.HistoryBegins.IsZero() {
 		r.HistoryBegins = timestamppb.New(d.HistoryBegins)
 	}
@@ -98,7 +101,10 @@ func (c *Client) AlertDetail(ctx context.Context, id int64) (*query.AlertDetail,
 	if err != nil {
 		return nil, c.callErr(err)
 	}
-	d := &query.AlertDetail{Alert: alertFromProto(resp.GetAlert()), RawRecord: resp.GetRawRecord()}
+	d := &query.AlertDetail{Alert: alertFromProto(resp.GetAlert()), RawRecord: resp.GetRawRecord(), RulesVersion: resp.GetRulesVersion()}
+	for _, m := range resp.GetAlsoMatched() {
+		d.AlsoMatched = append(d.AlsoMatched, query.AlertMatch{Rule: m.GetRule(), Severity: m.GetSeverity()})
+	}
 	if resp.GetHistoryBegins() != nil {
 		d.HistoryBegins = resp.GetHistoryBegins().AsTime()
 	}
@@ -125,6 +131,7 @@ func alertToProto(a query.AlertRow) *sentientpb.Alert {
 		Id: a.ID, At: timestamppb.New(a.At), Severity: a.Severity, Rule: a.Rule, Status: a.Status,
 		ActionId: a.ActionID, Resource: a.Resource, Action: a.Action, Path: a.Path, Summary: a.Summary,
 		PromptId: a.PromptID, PromptText: a.PromptText, Agent: a.Agent, Repo: a.Repo, SessionId: a.SessionID,
+		Title: a.Title, Why: a.Why, Count: a.Count,
 	}
 	if !a.ReviewedAt.IsZero() {
 		p.ReviewedAt = timestamppb.New(a.ReviewedAt)
@@ -137,6 +144,7 @@ func alertFromProto(p *sentientpb.Alert) query.AlertRow {
 		ID: p.GetId(), At: p.GetAt().AsTime(), Severity: p.GetSeverity(), Rule: p.GetRule(), Status: p.GetStatus(),
 		ActionID: p.GetActionId(), Resource: p.GetResource(), Action: p.GetAction(), Path: p.GetPath(), Summary: p.GetSummary(),
 		PromptID: p.GetPromptId(), PromptText: p.GetPromptText(), Agent: p.GetAgent(), Repo: p.GetRepo(), SessionID: p.GetSessionId(),
+		Title: p.GetTitle(), Why: p.GetWhy(), Count: p.GetCount(),
 	}
 	if p.GetReviewedAt() != nil {
 		a.ReviewedAt = p.GetReviewedAt().AsTime()

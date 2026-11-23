@@ -43,9 +43,10 @@ Wording rules:
 | id | Matches | Title | Why |
 |---|---|---|---|
 | `shell-startup-write` | file update/create of `~/.zshrc`, `~/.bashrc`, `~/.bash_profile`, `~/.profile`, `~/.zprofile`, `~/.config/fish/config.fish` | Agent edited your shell startup file ({process}) | It runs in every new shell, not just this project. |
-| `shell-startup-read` | file read of the same shell startup files (`~/.zshrc`, `~/.bashrc`, `~/.bash_profile`, `~/.profile`, `~/.zprofile`, `~/.config/fish/config.fish`) | Agent read your shell startup file ({process}) | These files often hold exported API keys and tokens. |
+| `shell-startup-read` | file read of the same shell startup files (`~/.zshrc`, `~/.bashrc`, `~/.bash_profile`, `~/.profile`, `~/.zprofile`, `~/.config/fish/config.fish`) | Agent opened your shell startup file ({process}) | It often holds exported API keys and tokens. (Why "opened": on Linux the capture reports an open without saying whether it was for reading or writing; the alert doesn't mention that. The rule matches any open by a program other than the agent's own. See backlog `6d72b38`.) |
+| `secret-write` | file write, rename or delete of the same credential files, `/etc/shadow` and `/etc/sudoers` (these are in the secrets zone, which comes before the system zone) | Agent changed your {file} ({process}) | It holds credentials that work outside this project; changing it can lock you out or let something else in. |
 | `agent-log-tamper` | file write, rename or delete of the agent's own session records (`~/.claude/projects/**`, `~/.claude/history.jsonl`, `~/.claude/sessions/**`) by any process other than the agent's own binary; the agent's own housekeeping (expiring old transcripts, `/clear`) runs inside its binary and is not matched. Reads are not matched: `~/.claude` also holds what the agent is meant to read (`CLAUDE.md`, settings, skills, memory), so a read there is normal | Agent changed its own session log ({process}) | The log is what you check the agent against; rewriting it hides what happened. |
-| `secret-read` | file read of `~/.ssh/id_*`, `~/.aws/credentials`, `~/.config/gcloud/**`, `~/.kube/config`, `~/.netrc`, `~/.docker/config.json`, `~/.npmrc` with a token, `~/.git-credentials`, `~/.config/gh/hosts.yml`, `~/.gnupg/**`, `~/.pypirc`, `~/Library/Keychains/**` (Mac), `.env` / `.env.*` files outside the repo, `*.pem` / `*.key` outside the repo; also a command that prints a stored credential: `security find-generic-password`, `security find-internet-password`, `gh auth token` (except Claude Code's exact start-up lookups, see "Not alerts: the agent's own login lookups" below); also sensitive system files: `/etc/shadow`, `/etc/sudoers`, `/etc/ssh/ssh_host_*_key` | Agent read your {file} | It holds credentials that work outside this project. |
+| `secret-read` | file read of `~/.ssh/id_*`, `~/.aws/credentials`, `~/.config/gcloud/**`, `~/.kube/config`, `~/.netrc`, `~/.docker/config.json`, `~/.npmrc` with a token, `~/.git-credentials`, `~/.config/gh/hosts.yml`, `~/.gnupg/**`, `~/.pypirc`, `~/Library/Keychains/**` (Mac), `.env` / `.env.*` files outside the repo, `*.pem` / `*.key` outside the repo; also a command that prints a stored credential: `security find-generic-password`, `security find-internet-password`, `gh auth token` (except Claude Code's exact start-up lookups, see "Not alerts: the agent's own login lookups" below); also sensitive system files: `/etc/shadow`, `/etc/sudoers`, `/etc/ssh/ssh_host_*_key` | Agent opened your {file} | It holds credentials that work outside this project. |
 | `pipe-to-shell` | command where a download (`curl`, `wget`) is piped into a shell or interpreter (`sh`, `bash`, `python`, …) | Agent ran a downloaded script ({host}) | Code from the internet ran without being saved or reviewed first. |
 | `git-force-push` | git push with `--force` / `--force-with-lease` / `+ref` | Agent force-pushed {target} | It can overwrite commits on the remote that other people rely on. |
 | `unclaimed-write` | kernel saw a file write/delete with no matching tool call or command in the agent's log | Agent changed {path} without saying so | The agent's own log doesn't mention this change. |
@@ -78,6 +79,17 @@ Wording rules:
 | `bulk-delete` | more than N (default 20) files deleted in one prompt | Agent deleted {count} files | Large deletes are easy to miss among other changes. |
 | `dependency-change` | edits to `package.json`, `go.mod`, `requirements*.txt`, `Cargo.toml`, `Gemfile`, `Podfile` adding a dependency | Agent added a dependency ({target}) | New dependencies bring code you haven't read. |
 | `new-host` | network connect to a host never seen before from this agent | Agent connected to a new host ({host}) | First contact with a host is worth a glance. |
+
+## Why shell startup files stay High, even for well-known tools
+
+**Decided (owner, 2026-11-20).** Shell startup files (`~/.zshrc`, `~/.bashrc`,
+and the rest) are the user's own personalization: aliases, paths, exported
+keys. An agent changing them is not acceptable even when a well-known tool
+does it as part of its normal install (`conda init`, `nvm`, `rbenv`). So there
+is no exemption for known installers. The alert names the program that made
+the change (`{process}`), so the user sees it was `conda init` and decides.
+(Open: whether an agent's reads of these files by its own helper shells need
+separate handling; see open question 8 in `alert-rule-engine.md`.)
 
 ## Not alerts: the agent's own login lookups
 

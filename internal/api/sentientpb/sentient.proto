@@ -61,6 +61,9 @@ message Alert {
   string agent = 14;
   string repo = 15;
   string session_id = 16;
+  string title = 17; // the rule's words, filled in when the alert was raised; "" for older alerts
+  string why = 18;   // one sentence: why it matters; "" for older alerts
+  int64 count = 19;  // how many times it happened in the prompt (1 = once)
 }
 
 message AlertListRequest {
@@ -87,6 +90,13 @@ message AlertDetailResponse {
   google.protobuf.Timestamp history_begins = 1;
   Alert alert = 2;
   string raw_record = 3; // the agent's log record behind the action, capped
+  int64 rules_version = 4;            // the rules version that raised it; 0 for older alerts
+  repeated AlertMatch also_matched = 5; // other rules the same act matched
+}
+
+message AlertMatch {
+  string rule = 1;
+  string severity = 2;
 }
 
 message ReviewAlertRequest {

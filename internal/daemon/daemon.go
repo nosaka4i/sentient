@@ -20,6 +20,7 @@ import (
 	"github.com/nosaka4i/sentient/internal/collector/tetragon/policy"
 	"github.com/nosaka4i/sentient/internal/ingest/claudecode"
 	"github.com/nosaka4i/sentient/internal/merge"
+	"github.com/nosaka4i/sentient/internal/rules"
 	"github.com/nosaka4i/sentient/internal/store"
 	"github.com/nosaka4i/sentient/internal/version"
 )
@@ -259,7 +260,7 @@ func Run(ctx context.Context, cfg Config) error {
 	srv.SetLogger(log)
 
 	var wg sync.WaitGroup
-	errc := make(chan error, 6)
+	errc := make(chan error, 8)
 	wg.Add(4)
 	go func() { defer wg.Done(); guard.run(ctx) }()
 	go func() { defer wg.Done(); errc <- ing.Run(ctx) }()
@@ -288,7 +289,16 @@ func Run(ctx context.Context, cfg Config) error {
 			Sink: &collector.FilterSink{Sink: inner, Level: capt.level, Noise: capt.noise, Sensitive: sensitive}}
 		att := &attribute.Attributor{St: st, Log: log, Paused: guard.Paused, IsAgent: func(b string) bool { return policy.IsAgent(agents, b) }}
 		mrg := &merge.Merger{St: st, Log: log, Paused: guard.Paused}
-		wg.Add(5)
+		ruleFile, err := rules.Load()
+		if err != nil {
+			cancel()
+			wg.Wait()
+			return err
+		}
+		eng := &rules.Engine{St: st, Rules: ruleFile, Homes: cfg.Homes, Log: log, Paused: guard.Paused,
+			IsAgent: func(b string) bool { return policy.IsAgent(agents, b) }}
+		wg.Add(6)
+		go func() { defer wg.Done(); errc <- eng.Run(ctx, attributeInterval) }()
 		go func() { defer wg.Done(); hb.run(ctx) }()
 		go func() { defer wg.Done(); errc <- buffered.Run(ctx) }()
 		go func() { defer wg.Done(); errc <- coll.Run(ctx, sink) }()

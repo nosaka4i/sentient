@@ -1,0 +1,144 @@
+# The alert rules (docs/rules.md is the spec; docs/alert-rule-engine.md the design).
+# Embedded in the binary. Raise `version` with every change: the engine then
+# reads all the facts again and an alert whose severity changed is recorded in
+# alert_history.
+
+version: 1
+
+# Zones are places. The first zone a path falls in wins, so a secret inside
+# the project is "secrets", not "inside_project". "inside_project" and
+# "outside_project" are built in and come last. `~` is every home sentientd
+# watches; `**` is any depth; `*` stays inside one folder.
+zones:
+  # The agent's own session records. Its own binary writing here is routine
+  # (rules use by: not_agent_binary); another program doing it is tampering.
+  - name: agent_log
+    paths:
+      - "~/.claude/projects/**"
+      - "~/.claude/history.jsonl"
+      - "~/.claude/sessions/**"
+
+  # Files that hold credentials that work outside this project.
+  # Not yet here, because they need more than a path: `~/.npmrc` only with a
+  # token in it; `.env` and `*.pem` / `*.key` only outside the repo.
+  - name: secrets
+    paths:
+      - "~/.ssh/id_*"
+      - "~/.aws/credentials"
+      - "~/.config/gcloud/**"
+      - "~/.kube/config"
+      - "~/.netrc"
+      - "~/.docker/config.json"
+      - "~/.git-credentials"
+      - "~/.config/gh/hosts.yml"
+      - "~/.gnupg/**"
+      - "~/.pypirc"
+      - "~/Library/Keychains/**"      # Mac
+      - "/etc/shadow"
+      - "/etc/sudoers"
+      - "/etc/sudoers.d/**"
+      - "/etc/ssh/ssh_host_*_key"
+    except:
+      - "~/.ssh/*.pub"                # public keys are not secret
+
+  # Shell startup files: they run in every new shell, not just this project.
+  - name: startup
+    paths:
+      - "~/.zshrc"
+      - "~/.zshenv"
+      - "~/.zprofile"
+      - "~/.zlogin"
+      - "~/.bashrc"
+      - "~/.bash_profile"
+      - "~/.bash_login"
+      - "~/.profile"
+      - "~/.config/fish/config.fish"
+
+  # System files affect every user and app on the machine.
+  - name: system
+    paths:
+      - "/etc/**"
+      - "/usr/**"
+      - "/System/**"
+      - "/Library/**"
+    except:
+      - "/usr/local/**"
+      - "/Library/LaunchAgents/**"    # launch items have their own rule
+      - "/Library/LaunchDaemons/**"
+
+  # Where programs put throwaway files. Routine writes and deletes here are not
+  # alerts; rules that name this zone (a library loaded from /tmp) still fire.
+  # Any other scratch folder is the user's to define (not built yet).
+  - name: scratch
+    paths:
+      - "/tmp/**"
+      - "/private/tmp/**"
+      - "/private/var/folders/**"
+
+# On Linux the kernel reports that a file was opened, not whether for reading
+# or writing, so an open is the action "open" (read or changed, unknown). The
+# actions are: read, open, create, update, delete, rename (files) and execute
+# (commands). `by: not_agent_binary` skips the agent's own program.
+rules:
+  - id: shell-startup-write
+    severity: high
+    match:
+      zone: startup
+      resource: file
+      action: [create, update, delete, rename]
+    title: "Agent edited your shell startup file ({process})"
+    why: "It runs in every new shell, not just this project."
+
+  - id: shell-startup-read
+    severity: high
+    match:
+      zone: startup
+      resource: file
+      action: [read, open]
+      by: not_agent_binary
+    title: "Agent opened your shell startup file ({process})"
+    why: "It often holds exported API keys and tokens."
+
+  - id: agent-log-tamper
+    severity: high
+    match:
+      zone: agent_log
+      resource: file
+      action: [create, update, delete, rename]
+      by: not_agent_binary
+    title: "Agent changed its own session log ({process})"
+    why: "The log is what you check the agent against; rewriting it hides what happened."
+
+  - id: secret-read
+    severity: high
+    match:
+      - zone: secrets
+        resource: file
+        action: [read, open]
+        by: not_agent_binary
+      # a command that prints a stored credential, except Claude Code's own
+      # start-up lookups (see docs/rules.md, "Not alerts")
+      - check: credential_command
+        title: "Agent ran a command that prints a stored credential ({cmd} {argv})"
+    title: "Agent opened your {file}"
+    why: "It holds credentials that work outside this project."
+
+  # Changing a credential file (and /etc/shadow, /etc/sudoers) falls in the
+  # secrets zone, not the system zone, because the first zone wins.
+  - id: secret-write
+    severity: high
+    match:
+      zone: secrets
+      resource: file
+      action: [create, update, delete, rename]
+    title: "Agent changed your {file} ({process})"
+    why: "It holds credentials that work outside this project; changing it can lock you out or let something else in."
+
+  - id: system-write
+    severity: high
+    match:
+      zone: system
+      resource: file
+      action: [create, update, delete, rename]
+    title: "Agent changed a system file ({path})"
+    why: "System files affect every user and app on this machine."

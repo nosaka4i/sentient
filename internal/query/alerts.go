@@ -33,6 +33,11 @@ type AlertRow struct {
 	PromptID               int64
 	PromptText             string
 	Agent, Repo, SessionID string
+	// Title and Why are the words the rule engine raised the alert with (empty
+	// for an alert with no rule text); Count is how many times it happened in
+	// the prompt.
+	Title, Why string
+	Count      int64
 }
 
 // AlertCounts is how many alerts there are by status and severity.
@@ -58,12 +63,13 @@ type AlertFilter struct {
 
 const alertSelect = `
 SELECT al.id, al.ts, al.severity, al.rule, al.status, al.reviewed_at,
-       COALESCE(a.id, 0), COALESCE(a.resource, ''), COALESCE(a.action, ''), COALESCE(a.path, ''), COALESCE(a.summary, ''),
-       COALESCE(a.prompt_id, 0), COALESCE(p.text, ''), COALESCE(s.agent, ''), COALESCE(s.repo_root, s.cwd, ''), COALESCE(s.agent_session_id, '')
+       COALESCE(a.id, 0), COALESCE(a.resource, ''), COALESCE(a.action, ''), COALESCE(a.path, json_extract(al.fields, '$.path'), ''), COALESCE(a.summary, ''),
+       COALESCE(al.prompt_id, a.prompt_id, 0), COALESCE(p.text, ''), COALESCE(s.agent, ''), COALESCE(s.repo_root, s.cwd, ''), COALESCE(s.agent_session_id, ''),
+       COALESCE(al.title, ''), COALESCE(al.why, ''), COALESCE(al.count, 1)
 FROM alerts al
 LEFT JOIN actions a ON a.id = al.action_id
-LEFT JOIN prompts p ON p.id = a.prompt_id
-LEFT JOIN sessions s ON s.id = a.session_id`
+LEFT JOIN prompts p ON p.id = COALESCE(al.prompt_id, a.prompt_id)
+LEFT JOIN sessions s ON s.id = COALESCE(al.session_id, a.session_id)`
 
 func scanAlert(sc interface{ Scan(...any) error }) (AlertRow, error) {
 	var r AlertRow
@@ -71,7 +77,8 @@ func scanAlert(sc interface{ Scan(...any) error }) (AlertRow, error) {
 	var reviewed sql.NullString
 	var dir string
 	if err := sc.Scan(&r.ID, &ts, &r.Severity, &r.Rule, &r.Status, &reviewed,
-		&r.ActionID, &r.Resource, &r.Action, &r.Path, &r.Summary, &r.PromptID, &r.PromptText, &r.Agent, &dir, &r.SessionID); err != nil {
+		&r.ActionID, &r.Resource, &r.Action, &r.Path, &r.Summary, &r.PromptID, &r.PromptText, &r.Agent, &dir, &r.SessionID,
+		&r.Title, &r.Why, &r.Count); err != nil {
 		return r, err
 	}
 	var err error
@@ -161,6 +168,13 @@ type AlertDetail struct {
 	HistoryBegins time.Time
 	Alert         AlertRow
 	RawRecord     string // the agent's log record for the action, capped; "" if none
+	RulesVersion  int64  // the rules version that raised it; 0 for an alert from before the rule engine
+	AlsoMatched   []AlertMatch
+}
+
+// AlertMatch is another rule that the same act matched.
+type AlertMatch struct {
+	Rule, Severity string
 }
 
 // maxRawRecord caps the raw record shown with an alert.
@@ -179,6 +193,26 @@ func GetAlert(ctx context.Context, db *sql.DB, id int64) (*AlertDetail, error) {
 	}
 	if err != nil {
 		return nil, fmt.Errorf("alert: %w", err)
+	}
+	if err := db.QueryRowContext(ctx, `SELECT COALESCE(rules_version, 0) FROM alerts WHERE id = ?`, id).Scan(&d.RulesVersion); err != nil {
+		return nil, fmt.Errorf("alert rules version: %w", err)
+	}
+	rows, err := db.QueryContext(ctx, `
+SELECT rule, severity FROM alert_matches WHERE alert_id = ? AND rule <> ?
+ORDER BY CASE severity WHEN 'high' THEN 0 WHEN 'medium' THEN 1 ELSE 2 END, rule`, id, d.Alert.Rule)
+	if err != nil {
+		return nil, fmt.Errorf("alert matches: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var m AlertMatch
+		if err := rows.Scan(&m.Rule, &m.Severity); err != nil {
+			return nil, fmt.Errorf("alert matches: %w", err)
+		}
+		d.AlsoMatched = append(d.AlsoMatched, m)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("alert matches: %w", err)
 	}
 	if d.Alert.ActionID != 0 {
 		var stored any

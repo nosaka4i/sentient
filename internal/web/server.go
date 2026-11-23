@@ -127,7 +127,9 @@ func localOnly(next http.Handler) http.Handler {
 		}
 		w.Header().Set("X-Frame-Options", "DENY")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
-		w.Header().Set("Referrer-Policy", "no-referrer")
+		// not "no-referrer": with that, browsers send "Origin: null" on a form POST,
+		// and the review button's same-origin check would refuse the page's own form
+		w.Header().Set("Referrer-Policy", "same-origin")
 		next.ServeHTTP(w, r)
 	})
 }

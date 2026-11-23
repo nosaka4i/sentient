@@ -133,7 +133,8 @@ func TestAlertsRoundTrip(t *testing.T) {
 	}
 	a := l.Alerts[0]
 	if a.Severity != "medium" || a.Rule != "outside-read" || a.Status != "open" || a.Resource != "file" || a.Action != "read" || a.Path != "/w/a" ||
-		a.SessionID != "s" || a.Agent != "claude" || a.Repo != "w" || a.At.IsZero() || !a.ReviewedAt.IsZero() {
+		a.SessionID != "s" || a.Agent != "claude" || a.Repo != "w" || a.At.IsZero() || !a.ReviewedAt.IsZero() ||
+		a.Title != "Agent read a file outside the project" || a.Why != "It is not in git." || a.Count != 3 {
 		t.Errorf("alert = %+v", a)
 	}
 	if hi, _ := c.AlertList(ctx, query.AlertFilter{Severity: "high"}); len(hi.Alerts) != 0 || hi.Counts.Open != 1 {
@@ -143,6 +144,9 @@ func TestAlertsRoundTrip(t *testing.T) {
 	d, err := c.AlertDetail(ctx, a.ID)
 	if err != nil || d.Alert.ID != a.ID || d.HistoryBegins.IsZero() {
 		t.Fatalf("detail = %+v, %v", d, err)
+	}
+	if d.RulesVersion != 7 || len(d.AlsoMatched) != 1 || d.AlsoMatched[0].Rule != "other-rule" || d.AlsoMatched[0].Severity != "low" {
+		t.Errorf("rules version %d, also matched %+v", d.RulesVersion, d.AlsoMatched)
 	}
 	if _, err := c.AlertDetail(ctx, 99999); !errors.Is(err, ErrNotFound) {
 		t.Errorf("unknown alert = %v", err)

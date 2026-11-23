@@ -288,6 +288,65 @@ CREATE TABLE heartbeat (
 	clean     INTEGER NOT NULL DEFAULT 0                -- 1 once sentientd stopped on purpose
 );
 `,
+	// 14: the alert-rule engine (docs/alert-rule-engine.md). An alert now knows its
+	// session and prompt (a kernel fact has no action), how many facts it
+	// groups, and the title and why it was raised with: an alert is a record,
+	// so its words are stored rendered. alert_history is append-only: one row
+	// each time an alert is raised, changes severity or stops matching.
+	// alert_matches holds the other rules that matched the same act.
+	// prompt_counts are the per-prompt tallies the count rules will use.
+	// rule_cursor is how far the engine has read each source of facts.
+	`
+ALTER TABLE alerts ADD COLUMN session_id INTEGER REFERENCES sessions(id);
+ALTER TABLE alerts ADD COLUMN prompt_id INTEGER REFERENCES prompts(id);
+ALTER TABLE alerts ADD COLUMN kernel_event_id INTEGER REFERENCES kernel_events(id);
+ALTER TABLE alerts ADD COLUMN last_event_id INTEGER;
+ALTER TABLE alerts ADD COLUMN group_key TEXT;
+ALTER TABLE alerts ADD COLUMN count INTEGER NOT NULL DEFAULT 1;
+ALTER TABLE alerts ADD COLUMN fields TEXT;
+ALTER TABLE alerts ADD COLUMN title TEXT;
+ALTER TABLE alerts ADD COLUMN why TEXT;
+ALTER TABLE alerts ADD COLUMN rules_version INTEGER;
+CREATE UNIQUE INDEX alerts_group ON alerts(COALESCE(session_id, 0), COALESCE(prompt_id, 0), rule, group_key) WHERE group_key IS NOT NULL;
+-- "the prompt in effect at this time" is asked for every kernel event the engine reads
+CREATE INDEX prompts_session_started ON prompts(session_id, started_at, seq);
+
+CREATE TABLE alert_matches (
+	alert_id INTEGER NOT NULL REFERENCES alerts(id),
+	rule     TEXT NOT NULL,
+	severity TEXT NOT NULL,
+	PRIMARY KEY (alert_id, rule)
+);
+
+CREATE TABLE alert_history (
+	id            INTEGER PRIMARY KEY,
+	alert_id      INTEGER NOT NULL REFERENCES alerts(id),
+	ts            TEXT NOT NULL,
+	rules_version INTEGER NOT NULL,
+	rule          TEXT NOT NULL,
+	severity      TEXT NOT NULL,
+	reason        TEXT NOT NULL                           -- raised | severity changed | no longer matched
+);
+CREATE INDEX alert_history_alert ON alert_history(alert_id);
+CREATE TRIGGER alert_history_no_update BEFORE UPDATE ON alert_history
+	BEGIN SELECT RAISE(ABORT, 'alert_history is append-only'); END;
+CREATE TRIGGER alert_history_no_delete BEFORE DELETE ON alert_history
+	BEGIN SELECT RAISE(ABORT, 'alert_history is append-only'); END;
+
+CREATE TABLE prompt_counts (
+	prompt_id     INTEGER NOT NULL REFERENCES prompts(id),
+	key           TEXT NOT NULL,                          -- delete, ...
+	n             INTEGER NOT NULL,
+	last_event_id INTEGER NOT NULL,
+	PRIMARY KEY (prompt_id, key)
+);
+
+CREATE TABLE rule_cursor (
+	source        TEXT PRIMARY KEY,                       -- kernel
+	last_id       INTEGER NOT NULL,
+	rules_version INTEGER NOT NULL
+);
+`,
 }
 
 // SchemaVersion is the version the code expects.

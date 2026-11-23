@@ -32,6 +32,8 @@ type alertRowView struct {
 
 func alertTitle(a query.AlertRow, home string) string {
 	switch {
+	case a.Title != "":
+		return a.Title // the words the rule engine raised it with
 	case a.Path != "":
 		return DisplayPath(a.Path, "", home)
 	case a.Summary != "":
@@ -190,13 +192,21 @@ type alertPage struct {
 	Agent, Repo               string
 	SessionHref, SessionShort string
 	File                      *fileView
-	CanRevert                 bool
 	Steps                     []stepView
 	EarlierSteps, LaterSteps  int
 	StepLabel                 string
 	Raw                       string
 	Rule                      string
+	Why                       string // why it matters, from the rule
+	Count                     int64  // how many times in the prompt, when more than once
 	NextValue                 string // the form value the review button sends
+	RulesVersion              int64  // 0 for an alert from before the rule engine
+	Also                      []alsoView
+}
+
+// alsoView is another rule the same act matched.
+type alsoView struct {
+	Rule, SevClass, SevLabel string
 }
 
 func (s *Server) alert(w http.ResponseWriter, r *http.Request) {
@@ -235,8 +245,19 @@ func newAlertPage(d *query.AlertDetail, pd *query.PromptDetail, now time.Time, h
 		Open:       a.Status != query.AlertReviewed,
 		ReviewedAt: row.ReviewedAt,
 		Agent:      a.Agent, Repo: a.Repo,
-		Rule: a.Rule, Raw: d.RawRecord,
+		Rule: a.Rule, Raw: d.RawRecord, Why: a.Why,
 		NextValue: "1",
+	}
+	if a.Count > 1 {
+		p.Count = a.Count
+	}
+	p.RulesVersion = d.RulesVersion
+	for _, m := range d.AlsoMatched {
+		sev := m.Severity
+		if sev == "" {
+			continue
+		}
+		p.Also = append(p.Also, alsoView{Rule: m.Rule, SevClass: sev, SevLabel: strings.ToUpper(sev[:1]) + sev[1:]})
 	}
 	if !p.Open {
 		p.NextValue = "0"
@@ -253,8 +274,6 @@ func newAlertPage(d *query.AlertDetail, pd *query.PromptDetail, now time.Time, h
 			p.File = &fv
 		}
 	}
-	// "Revert this change" is not built yet; the page shows it as "soon"
-	p.CanRevert = p.File != nil && a.Resource == "file" && a.Action == "update"
 	// the trace: two steps either side of the flagged one
 	at := -1
 	for i, s := range pd.Steps {
