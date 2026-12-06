@@ -59,22 +59,19 @@
 {{- end}}
   </section>
 
-{{- if or .Files .Reads}}
+{{- if .FilesTotal}}
 {{- $n := .FilesTotal}}
 
-  <!-- FILES: the changed ones with their diffs, then the ones only read -->
+  <!-- FILES: the changed ones first (+added -removed tells created, edited, deleted), then the ones only read, as a path -->
   <section class="card collapsed" id="files" aria-labelledby="h-files">
     <div class="card-head">
       <h2 id="h-files"><button class="head-toggle" id="files-toggle" type="button" aria-expanded="false" aria-controls="files-body" title="Show or hide the files">Files <span class="count">({{$n}})</span>
         <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
       </button></h2>
-      {{- if .Files}}
+      {{- if or .FilesAdded .FilesRemoved}}
       <span class="hint mono"><span class="add">+{{.FilesAdded}}</span> <span class="del">&minus;{{.FilesRemoved}}</span></span>
       {{- end}}
     </div>
-    <p class="filesum">{{.FileSum.Lead}}
-      {{- range $i, $p := .FileSum.Parts}}{{if $i}}<span class="sep">&middot;</span>{{else}} {{end}}<b>{{$p.N}}</b> {{$p.Word}}{{end}}
-      {{- if .FileSum.Outside}}<span class="sep">&middot;</span><span class="warn">{{.FileSum.Outside}} outside the repo</span>{{end}}</p>
     <div class="trace-body" id="files-body" hidden>
     <ul class="files">
 {{- range .Files}}
@@ -93,7 +90,6 @@
 {{- range .Reads}}
       <li class="readrow">
         <span class="fpath">{{.Path}}{{if .Outside}} <span class="tag outside">outside repo</span>{{end}}</span>
-        <span class="stat">read{{if gt .N 1}} &times;{{.N}}{{end}}</span>
       </li>
 {{- end}}
     </ul>

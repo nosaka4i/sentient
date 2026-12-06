@@ -25,7 +25,7 @@ import (
 
 // matcherVersion changes whenever the matching of calls to execs does. A call
 // is settled under a version; a newer one looks at it again.
-const matcherVersion = 5
+const matcherVersion = 6
 
 // slack allows for the log and the kernel disagreeing about the clock a little.
 const slack = 5 * time.Second
@@ -377,6 +377,9 @@ func ranAs(pm partMatcher, p store.ProcRef, tool bool) bool {
 	return false
 }
 
+// shellVarRE finds a $VAR or ${VAR} in an already regexp-quoted pattern.
+var shellVarRE = regexp.MustCompile(`\\\$(\\\{[^\\]*\\\}|[A-Za-z_][A-Za-z_0-9]*)`)
+
 // partMatcher says whether a process is a run of one logged command.
 type partMatcher struct {
 	actionID int64
@@ -395,8 +398,11 @@ func exactMatch(want, got string) bool { return want == got }
 func expansion(text string) func(want, got string) bool {
 	switch {
 	case strings.ContainsAny(text, "*?"):
+		// the same line may also hold a `~` or a $VAR, which the shell
+		// expands too (ls -d ~/src/*/rly runs as ls -d /home/u/src/x/rly)
 		pat := regexp.QuoteMeta(norm(text))
-		pat = strings.NewReplacer(`\*`, `.*`, `\?`, `.`).Replace(pat)
+		pat = strings.NewReplacer(`\*`, `.*`, `\?`, `.`, `~`, `.*`).Replace(pat)
+		pat = shellVarRE.ReplaceAllString(pat, `.*`)
 		re, err := regexp.Compile("^" + pat + "$")
 		if err != nil {
 			return nil

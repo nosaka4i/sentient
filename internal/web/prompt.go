@@ -28,9 +28,8 @@ type promptPage struct {
 	Tiles                    []tile
 	Evidence                 evidenceView
 	Actions                  int64
-	FileSum                  fileSummary
-	Files                    []fileView // changed files, with their diffs
-	Reads                    []readView // files only read
+	Files                    []fileView // changed files: a row with the lines added and removed, and the diff
+	Reads                    []readView // files only read: the path, nothing else
 	FilesTotal               int        // the rows of both
 	FilesAdded, FilesRemoved int64
 	Network                  []netView
@@ -57,19 +56,6 @@ type promptHead struct {
 
 type diffView struct {
 	Class, Prefix, Text string
-}
-
-// fileSummary is the line over Files changed: what the one file tile counts,
-// split by kind. Kinds with none are left out.
-type fileSummary struct {
-	Lead    string // "18 files touched:"
-	Parts   []fileSumPart
-	Outside int64
-}
-
-type fileSumPart struct {
-	N    int64
-	Word string // read, created, edited, deleted
 }
 
 // readView is a file the agent only read: a path, no diff.
@@ -209,9 +195,9 @@ func newPromptPage(d *query.PromptDetail, now time.Time, home string) promptPage
 		p.FilesAdded += f.Added
 		p.FilesRemoved += f.Removed
 	}
-	p.Reads = readOnlyFiles(d.Steps, d.Files, d.RepoRoot, home)
+	p.Reads = readFiles(d.Steps, d.Files, d.RepoRoot, home)
 	p.FilesTotal = len(p.Files) + len(p.Reads)
-	p.Tiles, p.FileSum = promptTiles(d.Activity, p.FilesTotal > 0)
+	p.Tiles = promptTiles(d.Activity, p.FilesTotal > 0)
 	for _, s := range d.Steps {
 		if s.Resource == "network" {
 			p.Network = append(p.Network, netView{Host: s.Path, Step: "step " + strconv.FormatInt(s.N, 10), Clock: offsetLabel(s.Offset)})
@@ -229,10 +215,10 @@ func newPromptPage(d *query.PromptDetail, now time.Time, home string) promptPage
 	return p
 }
 
-// readOnlyFiles lists the files the agent read and did not change, one row
-// each in the order first read, with how many times. Changed files are listed
-// with their diffs, so they are left out here.
-func readOnlyFiles(steps []query.Step, changed []query.FileChange, repoRoot, home string) []readView {
+// readFiles lists the files the agent read and did not change, one row each in
+// the order first read, with how many times. A file it changed was read first,
+// so it is listed once, under what was done to it, and not here as well.
+func readFiles(steps []query.Step, changed []query.FileChange, repoRoot, home string) []readView {
 	skip := map[string]bool{}
 	for _, f := range changed {
 		skip[f.Path] = true
@@ -258,34 +244,22 @@ func readOnlyFiles(steps []query.Step, changed []query.FileChange, repoRoot, hom
 }
 
 // promptTiles builds the prompt page's tiles from the summary rows. The
-// prompt row is left out (a prompt page is about one prompt), and the four file
-// rows are one tile, "file / accessed", whose breakdown is the line over Files
-// changed. Every tile shows, with its number dimmed at zero, so the grid is the
-// same on every prompt.
-func promptTiles(rows []query.ActivityRow, hasFilesSection bool) ([]tile, fileSummary) {
+// prompt row is left out (a prompt page is about one prompt). The file kinds
+// stay four tiles: read, create, update and delete say different things. Every
+// tile shows, with its number dimmed at zero, so the grid is the same on every
+// prompt. A tile with a count opens the section that lists it: the files for
+// file kinds, the network list for connections, else the trace.
+func promptTiles(rows []query.ActivityRow, hasFilesSection bool) []tile {
 	var out []tile
-	var sum fileSummary
-	var files int64
-	fileAt := -1
-	counts := map[string]int64{}
 	for _, t := range tiles(rows) {
-		switch {
-		case t.Resource == "prompt":
-			continue
-		case t.Resource == "file":
-			files += t.Count
-			counts[t.Action] = t.Count
-			if fileAt < 0 {
-				fileAt = len(out)
-				out = append(out, tile{Resource: "file", Action: "accessed", SumClass: "sum", Sum: nbsp})
-			}
+		if t.Resource == "prompt" {
 			continue
 		}
 		t.Href = "#trace"
-		if t.Resource == "network" {
-			t.Wide = false
-			t.Sum = nbsp
-			t.SumClass = "sum"
+		switch {
+		case t.Resource == "file" && t.Count > 0 && hasFilesSection:
+			t.Href = "#files"
+		case t.Resource == "network":
 			if t.Count > 0 {
 				t.Href = "#network"
 			}
@@ -296,30 +270,7 @@ func promptTiles(rows []query.ActivityRow, hasFilesSection bool) ([]tile, fileSu
 		t.Zero = t.Count == 0
 		out = append(out, t)
 	}
-	if fileAt >= 0 {
-		out[fileAt].Count = files
-		out[fileAt].Zero = files == 0
-		out[fileAt].Href = "#trace"
-		if hasFilesSection {
-			out[fileAt].Href = "#files"
-		}
-	}
-	for _, r := range rows {
-		if r.Resource == "file" && r.Action == "read" {
-			sum.Outside = r.Outside
-		}
-	}
-	if files == 1 {
-		sum.Lead = "1 file access:"
-	} else {
-		sum.Lead = fmt.Sprintf("%d file accesses:", files)
-	}
-	for _, k := range []struct{ action, word string }{{"read", "read"}, {"create", "created"}, {"update", "edited"}, {"delete", "deleted"}} {
-		if n := counts[k.action]; n > 0 {
-			sum.Parts = append(sum.Parts, fileSumPart{N: n, Word: k.word})
-		}
-	}
-	return out, sum
+	return out
 }
 
 // DisplayPath shows a path repo-relative when it's inside the repo, ~/…

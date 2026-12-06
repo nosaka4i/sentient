@@ -93,7 +93,12 @@ func newSessionPage(d *query.SessionDetail, now time.Time, home string) sessionP
 	p := sessionPage{page: page{Title: "session " + h.Short, Version: version.Version, Sub: true}, Head: h}
 	p.Since = sinceOf(d.HistoryBegins, now)
 
-	p.Tiles = tiles(d.Activity)
+	// the header already says how many prompts there were, so no prompt tile
+	for _, t := range tiles(d.Activity) {
+		if t.Resource != "prompt" {
+			p.Tiles = append(p.Tiles, t)
+		}
+	}
 	for i := range p.Tiles {
 		p.Tiles[i].Zero = p.Tiles[i].Count == 0
 		p.Tiles[i].Href = "#prompts"

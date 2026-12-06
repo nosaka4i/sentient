@@ -79,6 +79,10 @@ func TestSessionPage(t *testing.T) {
 	if strings.Contains(body, `<meta http-equiv="refresh"`) {
 		t.Error("a running session must not reload itself: it would fold away what the reader opened")
 	}
+	// the header says "9 prompts", so there is no prompt tile
+	if strings.Contains(body, `<span class="lbl"><b>prompt</b>`) {
+		t.Error("a prompt tile on the session page")
+	}
 	if t.Failed() {
 		t.Log(body)
 	}

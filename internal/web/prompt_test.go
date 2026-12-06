@@ -77,15 +77,15 @@ func TestPromptPage(t *testing.T) {
 		`<a href="/agent/root%2Fa?from=`,
 		`47 background commands</a> ran while the agent worked on this prompt`,
 		`<a class="tile zero" href="#trace">`, // zero tiles show, dimmed, and link to the trace
-		// the four file rows are one tile that opens the files drawer; its breakdown is over the drawer
-		`<span class="lbl"><b>file</b> / accessed</span>
-        <span class="num">6</span>`,
+		// the four file kinds stay four tiles; those with a count open the files section
+		`<span class="lbl"><b>file</b> / read</span>
+        <span class="num">4</span>`,
+		`<span class="lbl"><b>file</b> / create</span>
+        <span class="num">1</span>`,
+		`<span class="lbl"><b>file</b> / update</span>
+        <span class="num">1</span>`,
 		`<a class="tile" href="#files">`,
-		`6 file accesses:`,
-		`<b>4</b> read`,
-		`<b>1</b> created`,
-		`<b>1</b> edited`,
-		`<span class="warn">1 outside the repo</span>`,
+		`1 outside repo`, // the read tile calls out what needs a look
 		// the network tile is a number; the hosts are in their own section
 		`<a class="tile" href="#network">`,
 		`<section class="card collapsed" id="network"`,
@@ -171,11 +171,10 @@ func TestFilesSectionListsFilesOnlyRead(t *testing.T) {
 		`id="files-toggle"`,
 		`<li class="readrow">`,
 		`<span class="fpath">a.go</span>
-        <span class="stat">read &times;2</span>`,
+      </li>`, // read twice is still one row, with nothing but its path
 		`<span class="fpath">b.go</span>
-        <span class="stat">read</span>`,
+      </li>`,
 		`<span class="fpath">/etc/hosts <span class="tag outside">outside repo</span></span>`,
-		`4 file accesses:`,
 		`<a class="tile" href="#files">`,
 	} {
 		if !strings.Contains(body, want) {
@@ -184,6 +183,36 @@ func TestFilesSectionListsFilesOnlyRead(t *testing.T) {
 	}
 	if strings.Contains(body, `class="diff"`) || strings.Contains(body, "<details open>") {
 		t.Error("a read file shows a diff")
+	}
+}
+
+// The Files section is one list with no headings or labels: changed files
+// first (their +/- say what was done), then the files only read, as paths.
+func TestFilesAreOneListWithNoLabels(t *testing.T) {
+	d := sampleDetail() // Config.plist updated, .zshrc created
+	d.Steps = []query.Step{
+		{N: 1, Resource: "file", Action: "read", Path: "/w/nosaka/a.go", Evidence: "log"},
+		{N: 2, Resource: "file", Action: "read", Path: "/w/nosaka/ios/Config.plist", Evidence: "log"}, // read, then edited
+		{N: 3, Resource: "file", Action: "update", Path: "/w/nosaka/ios/Config.plist", Evidence: "log"},
+		{N: 4, Resource: "file", Action: "create", Path: "/home/u/.zshrc", Evidence: "log"},
+	}
+	s := newTestServer(t, &fakeSource{detail: d})
+	_, body := get(t, s, "/prompt/7", "localhost")
+	for _, bad := range []string{`class="subhead"`, `class="kind"`, `<h3`} {
+		if strings.Contains(body, bad) {
+			t.Errorf("a heading or label in the files list: %q", bad)
+		}
+	}
+	// two changed files, then the one only read; the edited file is not listed twice
+	if n := strings.Count(body, `<span class="fpath">`); n != 3 {
+		t.Errorf("%d file rows, want 3", n)
+	}
+	first, last := strings.Index(body, `ios/Config.plist</span>`), strings.Index(body, `<li class="readrow">`)
+	if first < 0 || last < first {
+		t.Error("changed files must come before the ones only read")
+	}
+	if !strings.Contains(body, `Files <span class="count">(3)</span>`) {
+		t.Error("the heading counts the rows")
 	}
 }
 
@@ -196,7 +225,7 @@ func TestPromptPageWithoutKernelIsTheSamePage(t *testing.T) {
 	if strings.Contains(body, `<b>agent log</b>`) || strings.Contains(body, `>1 pending</span>`) {
 		t.Error("an agent log tile on the page")
 	}
-	if !strings.Contains(body, `<b>file</b> / accessed`) {
+	if !strings.Contains(body, `<b>file</b> / read`) {
 		t.Error("the file tile is missing")
 	}
 }

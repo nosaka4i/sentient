@@ -180,7 +180,7 @@ func TestDashboard(t *testing.T) {
 		`<a class="icon-btn" href="/health" aria-label="Health"`,
 		`a.dev, &lt;b&gt;.dev`, // escaped
 		`2 repos`,
-		`<a class="tile wide" href="/activity?action=connect&amp;resource=network">`,
+		`<a class="tile zero" href="/activity?action=connect&amp;resource=network">`, // no wide tile: the number is all it shows; zero kinds show dimmed
 		`Prompts <span class="count">(6)</span>`,
 		`href="/prompts"`,
 		`<tr data-href="/prompt/4">`,

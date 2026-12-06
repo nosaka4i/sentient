@@ -33,7 +33,7 @@ func tiles(rows []query.ActivityRow) []tile {
 		t := tile{
 			Resource: r.Resource, Action: r.Action, Count: r.Count,
 			Href:     ActivityHref(r.Resource, r.Action),
-			Wide:     r.Resource == "network" && r.Action == "connect",
+			Zero:     r.Count == 0, // dim the number: every tile shows, so the grid is the same everywhere
 			SumClass: "sum", Sum: nbsp,
 		}
 		esc := template.HTMLEscapeString

@@ -276,6 +276,11 @@ func TestExpansionMatchers(t *testing.T) {
 		{"ls internal/*.go", "lsinternal/a.gointernal/b.go", true},
 		{"ls internal/*.go", "lsinternal/a.txt", false},
 		{"cat a?.txt", "cata1.txt", true},
+		// a glob on a line that also has ~ or $VAR: those expand too
+		{"ls -d ~/work/src/github.com/*/rly", "ls-d/home/u/work/src/github.com/nosaka4i/rly", true},
+		{"ls -d ~/work/src/github.com/*/rly", "ls-d/home/u/work/src/github.com/nosaka4i/other", false},
+		{"cat $HOME/src/*.go", "cat/home/u/src/a.go", true},
+		{"cat ${DIR}/*.go", "cat/tmp/a.go", true},
 		{"echo $HOME", "echo/home/u", true},
 		{"echo $HOME", "printf/home/u", false},
 	} {
