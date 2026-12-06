@@ -46,8 +46,8 @@ func startWith(t *testing.T, cfg Config, files map[string]string) (*capture, str
 func installedPolicy(t *testing.T, level policy.Verbosity) string {
 	t.Helper()
 	p, err := policy.RenderWith(policy.Options{
-		Binaries: []string{"/h/.local/bin/claude"}, Verbosity: level,
-		Noise: []policy.NoisePath{{Path: "/mnt/builds/cache", Category: "listed in ~/.config/sentient/noise-paths"}},
+		Homes: []string{"/h"}, Verbosity: level,
+		Noise: []policy.NoisePath{{Path: "/h/builds/cache", Category: "listed in ~/.config/sentient/noise-paths"}},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -66,7 +66,7 @@ func TestStartCaptureAgreeingWithThePolicy(t *testing.T) {
 	}
 	found := false
 	for _, n := range c.noise {
-		found = found || n.Path == "/mnt/builds/cache" // from the policy, not from this machine
+		found = found || n.Path == "/h/builds/cache" // from the policy, not from this machine
 	}
 	if !found {
 		t.Errorf("noise lacks the policy's location: %v", c.noise)

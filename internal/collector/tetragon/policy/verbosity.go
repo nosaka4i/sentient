@@ -181,7 +181,6 @@ func comment(v Verbosity, noise []NoisePath) string {
 		for _, n := range noise {
 			fmt.Fprintf(&b, "#   %-40s (%s)\n", n.Path, n.Category)
 		}
-		b.WriteString("#   /proc/<pid>/stat, /proc/<pid>/statm   (an agent polling itself)\n")
 	case Extended:
 		b.WriteString("# Verbosity: extended. Every event is reported; sentientd counts the noise per command and stores the rest.\n")
 	default:
@@ -190,16 +189,37 @@ func comment(v Verbosity, noise []NoisePath) string {
 	return b.String()
 }
 
-// Options are what Render writes.
+// Options are what RenderWith writes.
 type Options struct {
-	Binaries  []string
+	// Homes are the home directories whose files the policy reports opens of.
+	Homes     []string
 	Verbosity Verbosity // empty is Essential
 	Noise     []NoisePath
 }
 
-// RenderWith returns the policy for the given options. At Essential the
-// file_open hook leaves out the noise locations; at the other levels it asks
-// for every open.
+// sharedPlaces are the places outside a home directory the file_open hook
+// reports opens of: scratch space, and the system files an agent has no business
+// reading (see rules.yaml). The hook does not report opens anywhere else: every
+// process on the machine reads /etc, /usr and /var all day, and none of it is
+// evidence about an agent.
+var sharedPlaces = []string{"/tmp/", "/etc/shadow", "/etc/sudoers", "/etc/ssh/"}
+
+// AllowedPaths are the prefixes the file_open hook reports opens under: each
+// home directory, and sharedPlaces.
+func AllowedPaths(homes []string) []string {
+	out := make([]string, 0, len(homes)+len(sharedPlaces))
+	for _, h := range homes {
+		out = append(out, strings.TrimRight(h, "/")+"/")
+	}
+	sort.Strings(out)
+	return append(out, sharedPlaces...)
+}
+
+// RenderWith returns the policy for the given options. It names no agent:
+// Tetragon reports the events for every process and sentientd keeps the
+// agent's tree, so nothing has to be regenerated when an agent updates. At
+// Essential the file_open hook leaves out the noise locations under the
+// allowed places; at the other levels it asks for every open there.
 func RenderWith(o Options) (string, error) {
 	if o.Verbosity == "" {
 		o.Verbosity = Essential
@@ -207,33 +227,46 @@ func RenderWith(o Options) (string, error) {
 	if _, err := ParseVerbosity(string(o.Verbosity)); err != nil {
 		return "", err
 	}
-	if len(o.Binaries) == 0 {
-		return "", fmt.Errorf("policy: no agent binaries")
+	if len(o.Homes) == 0 {
+		return "", fmt.Errorf("policy: no home directory")
 	}
-	for _, b := range o.Binaries {
-		if !strings.HasPrefix(b, "/") || strings.ContainsAny(b, "\"\\\n\r") {
-			return "", fmt.Errorf("policy: %q is not an absolute path", b)
+	for _, h := range o.Homes {
+		if !strings.HasPrefix(h, "/") || h == "/" || strings.ContainsAny(h, "\"\\\n\r") {
+			return "", fmt.Errorf("policy: %q is not an absolute home directory", h)
 		}
 	}
-	excluded := make([]string, 0, len(o.Noise)+1)
+	allowed := AllowedPaths(o.Homes)
+	var excluded []string
+	var shown []NoisePath
 	for _, n := range o.Noise {
 		if !strings.HasPrefix(n.Path, "/") || strings.ContainsAny(n.Path, "\"\\\n\r") {
 			return "", fmt.Errorf("policy: noise path %q is not an absolute path", n.Path)
 		}
-		excluded = append(excluded, n.Path)
+		if o.Verbosity == Essential && under(allowed, n.Path) { // a noise path outside the allowed places is never reported anyway
+			excluded = append(excluded, n.Path)
+			shown = append(shown, n)
+		}
 	}
-	excluded = append(excluded, procPrefix) // /proc is handled by the second selector
 	var b strings.Builder
 	err := tmpl.Execute(&b, struct {
-		Binaries  []string
-		Essential bool
-		Excluded  []string
-		Comment   string
-	}{o.Binaries, o.Verbosity == Essential, excluded, comment(o.Verbosity, o.Noise)})
+		Allowed  []string
+		Excluded []string
+		Comment  string
+	}{allowed, excluded, comment(o.Verbosity, shown)})
 	if err != nil {
 		return "", err
 	}
 	return b.String(), nil
+}
+
+// under reports whether path is at or below one of the prefixes.
+func under(prefixes []string, path string) bool {
+	for _, p := range prefixes {
+		if strings.HasPrefix(path, p) || path+"/" == p || path == strings.TrimSuffix(p, "/") {
+			return true
+		}
+	}
+	return false
 }
 
 // Match reports which noise location a file open belongs to, with the same

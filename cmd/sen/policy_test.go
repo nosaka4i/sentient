@@ -42,23 +42,34 @@ func agentHome(t *testing.T, version string) string {
 	return home
 }
 
-func TestPolicyNamesTheInstalledAgentForTheUsersHome(t *testing.T) {
+// The policy is written once: it names no agent, so installing it again after an
+// agent update, or on a machine with no agent yet, gives the same thing.
+func TestPolicyNamesNoAgentAndCoversTheUsersHome(t *testing.T) {
 	home := agentHome(t, "2.1.307")
 	t.Setenv("HOME", home)
 	out, err := run(t, "policy")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.HasPrefix(out, "# sentient:") || !strings.Contains(out, `"`+home+`/.local/share/claude/versions/2.1.307"`) ||
-		!strings.Contains(out, `"`+home+`/.local/bin/claude"`) {
+	if !strings.HasPrefix(out, "# sentient:") || !strings.Contains(out, `- "`+home+`/"`) {
 		t.Errorf("policy = %.300s", out)
+	}
+	for _, bad := range []string{"matchBinaries", "followChildren", "2.1.307", "claude"} {
+		if strings.Contains(out, bad) {
+			t.Errorf("the policy mentions %q", bad)
+		}
+	}
+	// a machine with no agent installed yet gets the same policy
+	t.Setenv("HOME", t.TempDir())
+	if _, err := run(t, "policy"); err != nil {
+		t.Errorf("no agent installed: %v", err)
 	}
 }
 
 func TestPolicyVerbosityFlag(t *testing.T) {
 	home := agentHome(t, "2.1.307")
 	out, err := run(t, "policy", "--home", home)
-	if err != nil || !strings.Contains(out, "# Verbosity: essential.") || !strings.Contains(out, `operator: "NotPrefix"`) {
+	if err != nil || !strings.Contains(out, "# Verbosity: essential.") {
 		t.Errorf("default is not essential: %v\n%.300s", err, out)
 	}
 	out, err = run(t, "policy", "--home", home, "--verbosity", "complete")
@@ -76,15 +87,15 @@ func TestPolicyHomeFlagIsRepeatable(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{a + "/.local/share/claude/versions/1.0.0", b + "/.local/share/claude/versions/2.0.0"} {
+	for _, want := range []string{`"` + a + `/"`, `"` + b + `/"`} {
 		if !strings.Contains(out, want) {
 			t.Errorf("policy lacks %s", want)
 		}
 	}
 }
 
-func TestPolicyWithNoAgentSaysSo(t *testing.T) {
-	if _, err := run(t, "policy", "--home", t.TempDir()); err == nil || !strings.Contains(err.Error(), "no agent found") {
+func TestPolicyHasNoAnyVersionFlagAnyMore(t *testing.T) {
+	if _, err := run(t, "policy", "--any-version"); err == nil || !strings.Contains(err.Error(), "unknown flag") {
 		t.Errorf("err = %v", err)
 	}
 }

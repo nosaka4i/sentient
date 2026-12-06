@@ -65,17 +65,20 @@ interface.
   file open, create, unlink, mkdir, rmdir, rename, chmod, TCP connect, kill and
   tgkill. Byte counters, `file_permission`, `chown`, `truncate`, `ptrace`,
   `setuid` and the DNS uprobe from the evaluation are left out until the
-  collector records them. Selectors use `matchBinaries` + `followChildren` on the
-  agent binaries and path filters for library and `/proc` noise. The binary match
-  lists exact file paths (`operator: "In"`): Tetragon rejects a `Prefix` match
-  combined with `followChildren`, and a rejected policy stops the whole service.
-  Claude's path contains its version, so it changes on every auto-update;
-  `sen policy` is rerun after an update (see "When the policy changes").
-- Policy-age check (not built): compares each agent root process's start time
-  with Tetragon's start and warns on Health and in `sen policy --check` when the
-  agent predates the policy. It does not change the policy or touch the agent;
-  see "When the policy changes". Health also says "agent running, no kernel
-  events" when an agent process exists but nothing matched it.
+  collector records them. **The policy names no agent** (changed 2026-12-06, see
+  [capture-without-pinning.md](capture-without-pinning.md)): there is no
+  `matchBinaries`, so Tetragon reports the events for every process and
+  sentientd keeps the agent's tree (`Normalizer.see`, which recognises any
+  version of Claude by its folder prefix) and drops the rest. Before that the
+  policy listed the agent's exact binary paths, because Tetragon rejects a
+  `Prefix` match combined with `followChildren`; every Claude auto-update then
+  made it match nothing, silently (seen 2026-10-22 and again 2026-12-06). File
+  opens are limited in the kernel to the home directories, `/tmp` and the system
+  files in `rules.yaml` (`/etc/shadow`, `/etc/sudoers*`, `/etc/ssh/`), less the
+  noise paths; `sys_kill` and `sys_tgkill` leave out signal 23 (SIGURG, the Go
+  runtime preempting its own threads, 84% of a measured minute).
+- `sen policy --check` (built): the policy is installed and covers the home,
+  Tetragon started after the file last changed, and Tetragon's JSON export is off.
 - `gaps.go`: poll Tetragon's loss counters and its pid/start time; any loss or
   restart is a `monitor gap`, and an unreachable Tetragon shows on Health.
 
@@ -217,10 +220,11 @@ ingester and the API server. Tetragon is installed and run on its own by its
 standard method, following Tetragon's own install docs; sentient does not
 install or configure it. What sentient relies on from that install: the gRPC
 socket (`unix:///var/run/tetragon/tetragon.sock` in a standard install, which
-`sentientd --tetragon` reads), and, optionally, the JSON export turned off
-(`export-filename` empty in `/etc/tetragon/tetragon.conf.d/`) to save disk. The
-policy is generated, not static (the agent's install path
-differs per user), and `sen policy` prints it. It writes nothing and needs no
+`sentientd --tetragon` reads), and the JSON export turned off
+(`export-filename` empty in `/etc/tetragon/tetragon.conf.d/`): it saves disk, and
+with a policy that reports every process it would otherwise keep a copy of their
+events; `sen policy --check` says when it is on. The
+policy is generated from the home directories, and `sen policy` prints it. It writes nothing and needs no
 privileges; the user installs it, e.g. `sen policy | sudo tee
 /etc/tetragon/tetragon.tp.d/sentient.yaml`, then restarts Tetragon (it does not
 reload a changed policy; seen 2026-10-22). `sentientd` never writes the policy
@@ -228,31 +232,23 @@ and only reads the stream over gRPC. Packages (deb, rpm, Homebrew) can drop the
 file in place later. Tetragon's JSON export file is off: it wrote about 4.3 KB per event
 (5.6 MB in 71 s on a light session) and the collector doesn't need it.
 
-**When the policy changes.** Short version: change the policy, restart
-Tetragon, then restart the agents. `sentientd` is never restarted.
+**When the policy changes.** The policy is installed once, and nothing about an
+agent changes it: an agent update, any agent, any version, needs no step. It only
+changes if sentient starts recording something else, or a home is added
+(`--home`). Then: install it, restart Tetragon. `sentientd` is never restarted.
 
 | What happens | Effect |
 |---|---|
 | You install or edit the policy file | Nothing, until Tetragon restarts. Tetragon does not reload it (seen 2026-10-22). |
 | Tetragon restarts | The new policy is live. `sentientd` sees the stream end, records a monitor gap for the restart (a second or two), and reconnects by itself. |
-| An agent was already running when the policy loaded | Its own file and network events are captured, and every command it runs is still recorded as an exec (Tetragon's base events cover all processes). The files and connections those commands touch are not: only processes started after the policy loads get `followChildren`. Restart the agent and it is complete. |
-| An agent starts after the policy loaded | Fully captured, children included (checked 2026-10-24 with a fresh `claude -p`: `mkdir`, `mv`, `chmod`, `rm`, `rmdir` and a shell redirect all produced file events). |
-| An agent auto-updates | The policy lists the old binary path and matches nothing, silently. Rerun `sen policy`, install it, restart Tetragon, restart the agent. |
+| An agent was already running when the policy loaded | Fully captured. With no `followChildren` there is no rule about which processes started after the policy loaded, so the files and connections its commands touch are recorded too. |
+| An agent auto-updates | Nothing to do: sentientd recognises the new version by its folder. (The earlier policy named exact paths and silently matched nothing.) |
 | `sentientd` is down | Nothing is stored for that time. Tetragon keeps running, and nothing marks the stretch before the first connection as a gap (to do). |
 
-The rule that follows: load the policy first, then start the agents. Adding
-running agents to the policy at runtime would mean writing the file or using
-`tetra`, which sentient does not do. Restarting the user's agent is not
-sentient's job either. So sentient detects the state and recommends (to do):
-
-- **Detection.** The policy loads when Tetragon starts, so Tetragon's process
-  start time is the load time. An agent root process (stored in `processes`
-  with its `started_at`) that started before that has incomplete capture.
-- **Where it shows.** The Health page and `sen policy --check`: "claude (pid
-  118708) started before Tetragon loaded the policy. The files and connections
-  its commands touched aren't recorded; restart it for full capture." The
-  commands themselves are still recorded.
-- **Clears itself** once that agent restarts. The user decides whether to.
+The cost is that Tetragon reports events for every process on the machine,
+which sentientd discards: measured at about 3 to 19 events a second on the dev
+box, with no loss logged (see capture-without-pinning.md). Detecting events lost
+inside Tetragon on a busier machine is `e1d1cfa`.
 
 **Testing.** Tetragon can't run inside `go test`, so the logic is tested with
 recorded event fixtures (normalization, session attribution, evidence

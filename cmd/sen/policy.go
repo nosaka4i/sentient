@@ -20,23 +20,28 @@ func newPolicyCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "policy",
 		Short: "Print the Tetragon policy sentient needs (does not install it)",
-		Long: `Print the Tetragon TracingPolicy that makes Tetragon report your coding agent's
-process tree to sentient. It only prints; nothing is installed or changed. Install it yourself:
+		Long: `Print the Tetragon TracingPolicy that makes Tetragon report what sentient records.
+It only prints; nothing is installed or changed. Install it yourself, once:
 
   sen policy | sudo tee /etc/tetragon/tetragon.tp.d/sentient.yaml
   sudo systemctl restart tetragon
 
+The policy names no agent. Tetragon reports the events for every process and
+sentientd keeps the agent's tree and drops the rest, so nothing needs to be
+regenerated when an agent, Claude or another, updates. File opens are reported
+under your home directory, /tmp and the system files an agent should not read
+(--home adds other users' homes).
+
 --verbosity says how much the kernel reports (see docs/capture-verbosity.md): essential,
-the default, leaves out the opens of build caches, toolchains and system libraries;
-extended and complete ask for everything. Run sentientd at the same level.
+the default, leaves out the opens of build caches and toolchains; extended and
+complete ask for everything. Run sentientd at the same level.
 
-The policy names the agent binaries installed now, so run it again, and restart
-Tetragon, after the agent updates.
+Turn Tetragon's own JSON export off (an empty /etc/tetragon/tetragon.conf.d/export-filename):
+it would otherwise keep a copy of every process's events in /var/log/tetragon.
 
-sen policy --check compares the installed policy with the agents installed now
-and warns about agents that started before Tetragon loaded it (their commands
-are recorded, but not the files and connections those commands touch). It needs
-no privileges and exits 1 when anything is wrong.`,
+sen policy --check compares what is installed with what sentient needs: the policy is
+installed and covers your home, Tetragon loaded it, and the JSON export is off. It
+needs no privileges and exits 1 when anything is wrong.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if len(homes) == 0 {
@@ -62,15 +67,11 @@ no privileges and exits 1 when anything is wrong.`,
 				}
 				return nil
 			}
-			bins := policy.Discover(homes)
-			if len(bins) == 0 {
-				return fmt.Errorf("no agent found under %v (use --home for another user's home)", homes)
-			}
 			level, err := policy.ParseVerbosity(verbosity)
 			if err != nil {
 				return err
 			}
-			p, err := policy.RenderWith(policy.Options{Binaries: bins, Verbosity: level, Noise: policy.DetectNoise(homes, noiseEnv())})
+			p, err := policy.RenderWith(policy.Options{Homes: homes, Verbosity: level, Noise: policy.DetectNoise(homes, noiseEnv())})
 			if err != nil {
 				return err
 			}
@@ -78,9 +79,9 @@ no privileges and exits 1 when anything is wrong.`,
 			return err
 		},
 	}
-	cmd.Flags().BoolVar(&check, "check", false, "check the installed policy against the agents installed and running now; exit 1 if anything is wrong")
+	cmd.Flags().BoolVar(&check, "check", false, "check the installed policy and Tetragon's settings; exit 1 if anything is wrong")
 	cmd.Flags().StringVar(&policyFile, "policy-file", policy.DefaultPolicyFile, "the installed policy --check reads")
 	cmd.Flags().StringVar(&verbosity, "verbosity", "essential", "how much the kernel reports: essential (leaves out build caches, toolchains and system libraries), extended or complete")
-	cmd.Flags().StringSliceVar(&homes, "home", nil, "home directory whose agent installs the policy names; repeatable (default your home)")
+	cmd.Flags().StringSliceVar(&homes, "home", nil, "home directory whose file opens the policy reports; repeatable (default your home)")
 	return cmd
 }

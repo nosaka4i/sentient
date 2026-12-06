@@ -1,11 +1,9 @@
 package policy
 
 import (
-	"bufio"
 	"fmt"
 	"os"
 	"path/filepath"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -13,6 +11,9 @@ import (
 
 // DefaultPolicyFile is where `sen policy` output is installed.
 const DefaultPolicyFile = "/etc/tetragon/tetragon.tp.d/sentient.yaml"
+
+// DefaultConfDir is where Tetragon keeps its settings, one file per setting.
+const DefaultConfDir = "/etc/tetragon/tetragon.conf.d"
 
 // clockTicks is the unit of the start time in /proc/<pid>/stat. It is 100 on
 // every Linux architecture sentient supports.
@@ -22,8 +23,9 @@ const clockTicks = 100
 // system and /proc, so it needs no privileges and no running sentientd.
 type CheckOptions struct {
 	PolicyFile string   // the installed policy
-	Homes      []string // whose agent installs the policy should name
+	Homes      []string // whose files the policy should cover
 	Proc       string   // the /proc directory ("/proc" when empty)
+	ConfDir    string   // Tetragon's settings ("/etc/tetragon/tetragon.conf.d" when empty)
 }
 
 // Line is one line of a check report.
@@ -48,11 +50,10 @@ func (r Report) OK() bool {
 	return true
 }
 
-// Check compares the installed policy with the agents installed now, and the
-// agents that are running with the moment Tetragon started. Tetragon loads the
-// policy when it starts, so an agent that started earlier has children that
-// are not followed: its commands are recorded, the files and connections they
-// touch are not.
+// Check compares what is installed with what sentient needs: the policy is
+// installed and covers every home (it names no agent, so no agent update can stop
+// it matching), it was loaded by the running Tetragon, and Tetragon's own JSON
+// export, which would keep a copy of every process's events, is off.
 func Check(o CheckOptions) Report {
 	if o.PolicyFile == "" {
 		o.PolicyFile = DefaultPolicyFile
@@ -60,15 +61,12 @@ func Check(o CheckOptions) Report {
 	if o.Proc == "" {
 		o.Proc = "/proc"
 	}
+	if o.ConfDir == "" {
+		o.ConfDir = DefaultConfDir
+	}
 	var r Report
 	add := func(label string, ok bool, format string, args ...any) {
 		r.Lines = append(r.Lines, Line{Label: label, OK: ok, Text: fmt.Sprintf(format, args...)})
-	}
-
-	installed := Discover(o.Homes)
-	if len(installed) == 0 {
-		add("agent", false, "no agent found under %v", o.Homes)
-		return r
 	}
 
 	text, err := os.ReadFile(o.PolicyFile)
@@ -80,18 +78,16 @@ func Check(o CheckOptions) Report {
 		if fi, err := os.Stat(o.PolicyFile); err == nil {
 			policyTime = fi.ModTime()
 		}
-		listed := PolicyBinaries(string(text))
 		var missing []string
-		for _, b := range installed {
-			if !slices.Contains(listed, b) {
-				missing = append(missing, b)
+		for _, h := range o.Homes {
+			if !strings.Contains(string(text), `"`+strings.TrimRight(h, "/")+`/"`) {
+				missing = append(missing, h)
 			}
 		}
 		if len(missing) > 0 {
-			add("policy", false, "%s does not list %s. An agent update stops the policy matching. Rerun sen policy, install it, restart Tetragon, then restart the agent",
-				o.PolicyFile, strings.Join(missing, ", "))
+			add("policy", false, "%s does not cover %s. Regenerate it: sen policy --home <each home> | sudo tee %s", o.PolicyFile, strings.Join(missing, ", "), o.PolicyFile)
 		} else {
-			add("policy", true, "%s lists the %d agent binaries installed now", o.PolicyFile, len(installed))
+			add("policy", true, "%s names no agent, so an agent update never needs it changed", o.PolicyFile)
 		}
 	}
 
@@ -100,68 +96,33 @@ func Check(o CheckOptions) Report {
 		add("tetragon", false, "cannot read %s: %v", o.Proc, err)
 		return r
 	}
-	procs := scan(o.Proc, boot)
 	var tetragon *proc
-	for i := range procs {
-		if procs[i].comm == "tetragon" {
-			tetragon = &procs[i]
+	for _, p := range scan(o.Proc, boot) {
+		if p.comm == "tetragon" {
+			p := p
+			tetragon = &p
 			break
 		}
 	}
-	if tetragon == nil {
-		add("tetragon", false, "not running. Start it, then restart your agents")
-		return r
-	}
-	if !policyTime.IsZero() && policyTime.After(tetragon.start) {
+	switch {
+	case tetragon == nil:
+		add("tetragon", false, "not running. Start it")
+	case !policyTime.IsZero() && policyTime.After(tetragon.start):
 		add("tetragon", false, "running since %s, but the policy file changed after that. Restart Tetragon (it does not reload a changed policy)", stamp(tetragon.start))
-	} else {
+	default:
 		add("tetragon", true, "running since %s, policy loaded then", stamp(tetragon.start))
 	}
 
-	roots := agentRoots(procs, installed)
-	var early []proc
-	for _, p := range roots {
-		if p.start.Before(tetragon.start) {
-			early = append(early, p)
-		}
-	}
-	switch {
-	case len(roots) == 0:
-		add("agents", true, "none running")
-	case len(early) == 0:
-		add("agents", true, "%d running, all started after the policy loaded", len(roots))
-	default:
-		for _, p := range early {
-			add("agents", false, "claude %s (pid %d) started %s, before the policy loaded. Its commands are recorded, but not the files and connections they touch. Restart it for full capture",
-				filepath.Base(p.exe), p.pid, stamp(p.start))
-		}
+	if b, err := os.ReadFile(filepath.Join(o.ConfDir, "export-filename")); err == nil && strings.TrimSpace(string(b)) != "" {
+		add("export", false, "Tetragon's JSON export is on (%s). It keeps a copy of the file opens, writes and connections of every process, not just the agent's. Turn it off: echo -n | sudo tee %s, then restart Tetragon",
+			strings.TrimSpace(string(b)), filepath.Join(o.ConfDir, "export-filename"))
+	} else {
+		add("export", true, "Tetragon's JSON export is off")
 	}
 	return r
 }
 
 func stamp(t time.Time) string { return t.Local().Format("2006-01-02 15:04:05") }
-
-// PolicyBinaries returns the agent binaries a policy names in its
-// matchBinaries values.
-func PolicyBinaries(policy string) []string {
-	var out []string
-	in := false
-	sc := bufio.NewScanner(strings.NewReader(policy))
-	for sc.Scan() {
-		line := strings.TrimSpace(sc.Text())
-		switch {
-		case strings.HasPrefix(line, "- matchBinaries:") || line == "matchBinaries:":
-			in = true
-		case strings.HasPrefix(line, "followChildren"):
-			in = false
-		case in && strings.HasPrefix(line, `- "`):
-			if p, err := strconv.Unquote(strings.TrimPrefix(line, "- ")); err == nil && strings.HasPrefix(p, "/") {
-				out = append(out, p)
-			}
-		}
-	}
-	return out
-}
 
 type proc struct {
 	pid, ppid int
@@ -217,24 +178,6 @@ func scan(procDir string, boot time.Time) []proc {
 			exe:   strings.TrimSuffix(exe, " (deleted)"),
 			start: boot.Add(time.Duration(ticks) * time.Second / clockTicks),
 		})
-	}
-	return out
-}
-
-// agentRoots are the running agent processes whose parent is not one too: the
-// agent starts copies of itself as helpers, and those are not sessions.
-func agentRoots(procs []proc, agents []string) []proc {
-	isAgent := map[int]bool{}
-	for _, p := range procs {
-		if slices.Contains(agents, p.exe) {
-			isAgent[p.pid] = true
-		}
-	}
-	var out []proc
-	for _, p := range procs {
-		if isAgent[p.pid] && !isAgent[p.ppid] {
-			out = append(out, p)
-		}
 	}
 	return out
 }

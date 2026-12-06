@@ -118,84 +118,135 @@ func TestDetectNoiseReadsTheUsersExtrasAndDropsUnsafePaths(t *testing.T) {
 	}
 }
 
-var testBins = []string{"/h/.local/bin/claude", "/h/.local/share/claude/versions/2.1.9"}
+var testHomes = []string{"/h"}
 
-func TestEssentialLeavesOutTheNoiseAndKeepsTheRestOfProc(t *testing.T) {
-	noise := []NoisePath{{Path: "/h/.cache/go-build", Category: "Go build cache"}, {Path: "/usr/lib", Category: "system libraries"}}
-	p, err := RenderWith(Options{Binaries: testBins, Verbosity: Essential, Noise: noise})
+// The policy names no agent: that is what lets an agent update, any agent's,
+// leave it alone.
+func TestThePolicyNamesNoAgent(t *testing.T) {
+	for _, v := range []Verbosity{Essential, Extended, Complete} {
+		p, err := RenderWith(Options{Homes: testHomes, Verbosity: v})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, bad := range []string{"matchBinaries", "followChildren", "claude", "{{"} {
+			if strings.Contains(p, bad) {
+				t.Errorf("%s: the policy contains %q", v, bad)
+			}
+		}
+		for _, call := range []string{"security_file_open", "security_path_mknod", "security_path_unlink", "security_path_mkdir",
+			"security_path_rmdir", "security_path_rename", "security_path_chmod", "tcp_connect", "sys_kill", "sys_tgkill"} {
+			if !strings.Contains(p, `call: "`+call+`"`) {
+				t.Errorf("%s: no hook for %s", v, call)
+			}
+		}
+	}
+}
+
+func TestFileOpensAreReportedOnlyWhereAnAgentWorks(t *testing.T) {
+	p, err := RenderWith(Options{Homes: []string{"/h", "/u/"}, Verbosity: Complete})
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{
-		"# Verbosity: essential.",
-		"#   /h/.cache/go-build",
-		"(Go build cache)",
-		"/proc/<pid>/stat",
-		// the first selector: regular files, not under any noise prefix nor /proc
-		`operator: "NotPrefix"`,
-		`- "/h/.cache/go-build"`, `- "/usr/lib"`, `- "/proc/"`,
-		// the second selector: /proc, except stat and statm (environ and mem stay recorded)
-		`operator: "Prefix"`, `operator: "NotPostfix"`, `- "/stat"`, `- "/statm"`,
-	} {
+	hook := p[strings.Index(p, `call: "security_file_open"`):strings.Index(p, `call: "security_path_mknod"`)]
+	for _, want := range []string{`operator: "FileType"`, `- "reg"`, `operator: "Prefix"`,
+		`- "/h/"`, `- "/u/"`, `- "/tmp/"`, `- "/etc/shadow"`, `- "/etc/sudoers"`, `- "/etc/ssh/"`} {
+		if !strings.Contains(hook, want) {
+			t.Errorf("file_open lacks %q", want)
+		}
+	}
+	// not /etc or /usr as a whole: every process reads those all day
+	for _, bad := range []string{`- "/etc/"`, `- "/usr/"`, `- "/var/"`, `- "/proc/"`} {
+		if strings.Contains(hook, bad) {
+			t.Errorf("file_open reports %s", bad)
+		}
+	}
+}
+
+// The Go runtime preempts its own threads with SIGURG (23); every Go program
+// sends it constantly, so both kill hooks leave it out in the kernel.
+func TestKillHooksLeaveOutTheGoRuntimesPreemptionSignal(t *testing.T) {
+	p, _ := RenderWith(Options{Homes: testHomes})
+	for _, call := range []string{"sys_kill", "sys_tgkill"} {
+		hook := p[strings.Index(p, `call: "`+call+`"`):]
+		if i := strings.Index(hook[1:], "- call:"); i >= 0 {
+			hook = hook[:i+1]
+		}
+		if !strings.Contains(hook, `operator: "NotEqual"`) || !strings.Contains(hook, `- "23"`) {
+			t.Errorf("%s does not leave out signal 23:\n%s", call, hook)
+		}
+	}
+}
+
+func TestEssentialLeavesOutTheNoiseUnderTheAllowedPlaces(t *testing.T) {
+	noise := []NoisePath{{Path: "/h/.cache/go-build", Category: "Go build cache"}, {Path: "/usr/lib", Category: "system libraries"}}
+	p, err := RenderWith(Options{Homes: testHomes, Verbosity: Essential, Noise: noise})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"# Verbosity: essential.", "#   /h/.cache/go-build", "(Go build cache)", `operator: "NotPrefix"`, `- "/h/.cache/go-build"`} {
 		if !strings.Contains(p, want) {
 			t.Errorf("essential policy lacks %q", want)
 		}
 	}
-	// both selectors name the agents and follow children, and there are exactly two on file_open
-	hook := p[strings.Index(p, `call: "security_file_open"`):strings.Index(p, `call: "security_path_mknod"`)]
-	if n := strings.Count(hook, "- matchBinaries:"); n != 2 {
-		t.Errorf("file_open has %d selectors, want 2", n)
+	// /usr/lib is not an allowed place, so it is never reported and needs no exclusion
+	if strings.Contains(p, "/usr/lib") {
+		t.Error("a noise path outside the allowed places is listed")
 	}
-	if n := strings.Count(hook, "followChildren: true"); n != 2 {
-		t.Errorf("%d selectors follow children, want 2", n)
-	}
-	// the other hooks (exec, writes, network, kill) are untouched by the level
+	// only the file_open hook has the exclusion
 	rest := p[strings.Index(p, `call: "security_path_mknod"`):]
-	if strings.Contains(rest, "NotPrefix") || strings.Contains(rest, "NotPostfix") {
+	if strings.Contains(rest, "NotPrefix") {
 		t.Error("the level changed a hook other than file_open")
 	}
 }
 
-func TestExtendedAndCompleteAskForEveryOpen(t *testing.T) {
+func TestExtendedAndCompleteAskForEveryOpenInTheAllowedPlaces(t *testing.T) {
 	for _, v := range []Verbosity{Extended, Complete} {
-		p, err := RenderWith(Options{Binaries: testBins, Verbosity: v, Noise: []NoisePath{{Path: "/usr/lib", Category: "system libraries"}}})
+		p, err := RenderWith(Options{Homes: testHomes, Verbosity: v, Noise: []NoisePath{{Path: "/h/.cache/go-build", Category: "Go build cache"}}})
 		if err != nil {
 			t.Fatal(err)
 		}
-		if strings.Contains(p, "NotPrefix") || strings.Contains(p, "NotPostfix") || strings.Contains(p, `operator: "Prefix"`) {
+		if strings.Contains(p, "NotPrefix") {
 			t.Errorf("%s policy excludes something", v)
 		}
 		if !strings.Contains(p, "# Verbosity: "+string(v)+".") {
 			t.Errorf("%s policy lacks its header", v)
 		}
-		hook := p[strings.Index(p, `call: "security_file_open"`):strings.Index(p, `call: "security_path_mknod"`)]
-		if n := strings.Count(hook, "- matchBinaries:"); n != 1 {
-			t.Errorf("%s: file_open has %d selectors, want 1", v, n)
-		}
 	}
 }
 
 func TestRenderWithDefaultsToEssentialAndRejectsBadInput(t *testing.T) {
-	p, err := RenderWith(Options{Binaries: testBins})
+	p, err := RenderWith(Options{Homes: testHomes})
 	if err != nil || !strings.Contains(p, "# Verbosity: essential.") {
 		t.Errorf("default level: %v\n%.120s", err, p)
 	}
 	for name, o := range map[string]Options{
-		"no binaries":      {Verbosity: Essential},
-		"relative binary":  {Binaries: []string{"claude"}, Verbosity: Essential},
-		"unknown level":    {Binaries: testBins, Verbosity: "standard"},
-		"relative noise":   {Binaries: testBins, Noise: []NoisePath{{Path: "cache", Category: "x"}}},
-		"quote in noise":   {Binaries: testBins, Noise: []NoisePath{{Path: "/a\"b", Category: "x"}}},
-		"newline in noise": {Binaries: testBins, Noise: []NoisePath{{Path: "/a\nb", Category: "x"}}},
+		"no homes":         {Verbosity: Essential},
+		"relative home":    {Homes: []string{"h"}, Verbosity: Essential},
+		"root as a home":   {Homes: []string{"/"}, Verbosity: Essential},
+		"quote in a home":  {Homes: []string{"/h\"x"}, Verbosity: Essential},
+		"unknown level":    {Homes: testHomes, Verbosity: "standard"},
+		"relative noise":   {Homes: testHomes, Noise: []NoisePath{{Path: "cache", Category: "x"}}},
+		"quote in noise":   {Homes: testHomes, Noise: []NoisePath{{Path: "/a\"b", Category: "x"}}},
+		"newline in noise": {Homes: testHomes, Noise: []NoisePath{{Path: "/a\nb", Category: "x"}}},
 	} {
 		if _, err := RenderWith(o); err == nil {
 			t.Errorf("%s: succeeded", name)
 		}
 	}
-	// Render, as before, asks for everything
-	old, err := Render(testBins)
-	if err != nil || strings.Contains(old, "NotPrefix") || !strings.Contains(old, "# Verbosity: complete.") {
-		t.Errorf("Render = %v", err)
+}
+
+func TestUnderAndAllowedPaths(t *testing.T) {
+	allowed := AllowedPaths([]string{"/b", "/a/"})
+	if allowed[0] != "/a/" || allowed[1] != "/b/" || !slices.Contains(allowed, "/tmp/") {
+		t.Errorf("AllowedPaths = %v", allowed)
+	}
+	for path, want := range map[string]bool{
+		"/a/x/y": true, "/a": true, "/tmp/z": true, "/etc/shadow": true, "/etc/sudoers.d/x": true,
+		"/etc/passwd": false, "/usr/lib": false, "/ab": false,
+	} {
+		if got := under(allowed, path); got != want {
+			t.Errorf("under(%q) = %v, want %v", path, got, want)
+		}
 	}
 }
 
@@ -238,8 +289,8 @@ func TestMatchAppliesThePoliciesRule(t *testing.T) {
 }
 
 func TestParseHeaderReadsBackWhatRenderWrote(t *testing.T) {
-	noise := []NoisePath{{Path: "/h/.cache/go-build", Category: "Go build cache"}, {Path: "/etc/ld.so", Category: "the dynamic linker's cache"}}
-	p, err := RenderWith(Options{Binaries: testBins, Verbosity: Essential, Noise: noise})
+	noise := []NoisePath{{Path: "/h/.cache/go-build", Category: "Go build cache"}, {Path: "/h/.npm/_cacache", Category: "npm cache"}}
+	p, err := RenderWith(Options{Homes: testHomes, Verbosity: Essential, Noise: noise})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -251,7 +302,7 @@ func TestParseHeaderReadsBackWhatRenderWrote(t *testing.T) {
 		t.Errorf("noise = %+v, want %+v", got, noise)
 	}
 	for _, v := range []Verbosity{Extended, Complete} {
-		p, _ := RenderWith(Options{Binaries: testBins, Verbosity: v, Noise: noise})
+		p, _ := RenderWith(Options{Homes: testHomes, Verbosity: v, Noise: noise})
 		if level, got, ok := ParseHeader(p); !ok || level != v || len(got) != 0 {
 			t.Errorf("%s: %q %v %v", v, level, got, ok)
 		}
