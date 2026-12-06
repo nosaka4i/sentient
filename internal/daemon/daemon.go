@@ -212,6 +212,11 @@ func Run(ctx context.Context, cfg Config) error {
 	if err != nil {
 		return err
 	}
+	// Agents that stopped while nothing was recording have no exit; end them so
+	// the Agents page does not show them running for good.
+	if _, err := closeGoneAgents(ctx, st, pidAlive, log); err != nil {
+		return err
+	}
 
 	// Recording pauses when the disk is too full; the first look is made before
 	// anything is recorded, so a start above the threshold starts paused.
