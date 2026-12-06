@@ -93,8 +93,8 @@ func TestPromptPage(t *testing.T) {
 		`<div class="trace-body" id="network-body" hidden>`,
 		`<span class="host">github.com:443</span>`,
 		`<a class="sublink warn" href="#trace">1 failed</a>`,
-		// files: the first is open, repo-relative path, diff escaped; the second is outside
-		`<details open>`,
+		// files: every one starts closed; repo-relative path, diff escaped; the second is outside
+		`<details>`,
 		`<span class="fpath">ios/Config.plist</span>`,
 		`<span class="d">-&lt;old&gt;</span><span class="a">&#43;new</span>`, // html/template writes + as &#43;
 		`<span class="fpath">~/.zshrc <span class="tag outside">outside repo</span></span>`,

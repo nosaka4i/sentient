@@ -190,8 +190,8 @@ func newPromptPage(d *query.PromptDetail, now time.Time, home string) promptPage
 		v := url.Values{"view": {"timeline"}, "from": {d.Prompt.Started.UTC().Format(time.RFC3339)}, "to": {end.UTC().Format(time.RFC3339)}}
 		p.Evidence.BackgroundHref = "/agent/" + url.PathEscape(d.Counts.AgentID) + "?" + v.Encode()
 	}
-	for i, f := range d.Files {
-		p.Files = append(p.Files, newFileView(f, i == 0, d.RepoRoot, home, now))
+	for _, f := range d.Files {
+		p.Files = append(p.Files, newFileView(f, false, d.RepoRoot, home, now)) // every file starts closed
 		p.FilesAdded += f.Added
 		p.FilesRemoved += f.Removed
 	}
