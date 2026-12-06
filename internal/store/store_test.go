@@ -18,6 +18,52 @@ func openTest(t *testing.T) *Store {
 	return st
 }
 
+// The pages read through Store.Read so they never wait for the writer's one
+// connection (2026-11-30: a merge held it for four minutes and every page timed
+// out after ten seconds).
+func TestReadersDoNotWaitForTheWriter(t *testing.T) {
+	st := openTest(t)
+	ctx := context.Background()
+
+	// the writer's only connection is busy inside a transaction
+	tx, err := st.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.UpsertSession(ctx, Session{Agent: "claude", AgentSessionID: "s", TS: "2026-10-17T09:00:00.000000000Z"}); err != nil {
+		t.Fatal(err)
+	}
+
+	// a read on the shared connection would wait for it: this one does not
+	done := make(chan error, 1)
+	go func() {
+		var n int
+		done <- st.Read.QueryRowContext(ctx, `SELECT COUNT(*) FROM sessions`).Scan(&n)
+	}()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("read while the writer is busy: %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("a read waited for the writer's connection")
+	}
+
+	// and it cannot write
+	if _, err := st.Read.ExecContext(ctx, `DELETE FROM sessions`); err == nil {
+		t.Error("the reader accepted a write")
+	}
+
+	// once the writer commits, a new read sees the data
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	var n int
+	if err := st.Read.QueryRowContext(ctx, `SELECT COUNT(*) FROM sessions`).Scan(&n); err != nil || n != 1 {
+		t.Errorf("after commit: %d sessions, %v", n, err)
+	}
+}
+
 func TestMigrations(t *testing.T) {
 	ctx := context.Background()
 	dir := t.TempDir()

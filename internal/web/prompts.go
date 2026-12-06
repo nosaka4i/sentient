@@ -65,6 +65,14 @@ type sessionJSON struct {
 	Flags   int64  `json:"flags"`
 }
 
+// activeSeconds is working time in whole seconds, at least 1 when there was any.
+func activeSeconds(d time.Duration) int64 {
+	if d <= 0 {
+		return 0
+	}
+	return max(int64(d/time.Second), 1)
+}
+
 type promptJSON struct {
 	ID      int64  `json:"id"`
 	S       int    `json:"s"`
@@ -72,7 +80,7 @@ type promptJSON struct {
 	Text    string `json:"x"`           // the first line, as shown
 	Body    string `json:"b,omitempty"` // the rest, only searched
 	Pasted  int    `json:"p,omitempty"` // lines pasted into the prompt
-	Dur     int64  `json:"d"`           // seconds
+	Dur     int64  `json:"d"`           // seconds the agent says it worked; 0 when it does not say
 	Actions int64  `json:"a"`
 	Flags   int64  `json:"f"`
 	Running bool   `json:"r,omitempty"`
@@ -111,7 +119,7 @@ func newWindowJSON(w *query.PromptWindow, days int, now time.Time) windowJSON {
 		pasted, line := query.PromptLine(p.Text)
 		pj := promptJSON{
 			ID: p.ID, S: index[p.SessionID], T: p.Started.UnixMilli(), Text: query.Ellipsis(line, textWidth), Pasted: pasted,
-			Dur: int64(p.Duration / time.Second), Actions: p.Actions, Flags: p.Flags, Running: p.Running,
+			Dur: activeSeconds(p.Active), Actions: p.Actions, Flags: p.Flags, Running: p.Running,
 		}
 		// Search also reaches the rest of a long prompt (the first
 		// bodyWidth characters of it, whitespace collapsed).

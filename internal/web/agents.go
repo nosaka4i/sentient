@@ -12,6 +12,7 @@ import (
 	"github.com/dustin/go-humanize"
 
 	"github.com/nosaka4i/sentient/internal/api"
+	"github.com/nosaka4i/sentient/internal/background"
 	"github.com/nosaka4i/sentient/internal/query"
 	"github.com/nosaka4i/sentient/internal/render"
 	"github.com/nosaka4i/sentient/internal/version"
@@ -91,6 +92,7 @@ type agentSessionLink struct {
 type timelineRow struct {
 	T                string
 	Pre, Match, Post string
+	Full             string // the whole command line, as a tooltip
 }
 
 // parseWhen reads a time the way the browser sends it (datetime-local, local
@@ -201,8 +203,8 @@ func (s *Server) agent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	for _, run := range t.Runs {
-		row := timelineRow{T: stamp(run.At, now)}
-		row.Pre, row.Match, row.Post = splitMatch(run.Command, text)
+		row := timelineRow{T: stamp(run.At, now), Full: run.Command}
+		row.Pre, row.Match, row.Post = splitMatch(background.Display(run.Command), text)
 		p.Rows = append(p.Rows, row)
 	}
 	p.Matching = fmt.Sprintf("%s of %s", humanize.Comma(t.Total), humanize.Comma(d.Background))
@@ -285,7 +287,7 @@ func newGroupView(g query.BackgroundGroup, now time.Time) stepView {
 		v.Note = "once"
 	}
 	for _, run := range g.Latest {
-		v.Runs = append(v.Runs, runView{T: stamp(run.At, now), Path: run.Command})
+		v.Runs = append(v.Runs, runView{T: stamp(run.At, now), Path: background.Display(run.Command)})
 	}
 	if more := g.Count - int64(len(g.Latest)); more > 0 {
 		v.RunsMore = int(more)

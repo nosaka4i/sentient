@@ -143,20 +143,22 @@ func (m *monitor) collectorReport(now time.Time) health.Collector {
 
 // fromDB fills the parts of the report that read the database.
 func (m *monitor) fromDB(ctx context.Context, r *health.Report, now time.Time) (err error) {
-	if r.HistoryBegins, err = query.HistoryBegins(ctx, m.st.DB); err != nil {
+	// these only read, so they use the reader and do not queue behind the
+	// writer's one connection
+	if r.HistoryBegins, err = query.HistoryBegins(ctx, m.st.Read); err != nil {
 		return err
 	}
-	if r.Ingest, err = query.IngestStats(ctx, m.st.DB); err != nil {
+	if r.Ingest, err = query.IngestStats(ctx, m.st.Read); err != nil {
 		return err
 	}
-	if r.Agents, err = query.Agents(ctx, m.st.DB); err != nil {
+	if r.Agents, err = query.Agents(ctx, m.st.Read); err != nil {
 		return err
 	}
-	if r.Live, err = query.LiveSessions(ctx, m.st.DB, now.Add(-query.RunningWindow)); err != nil {
+	if r.Live, err = query.LiveSessions(ctx, m.st.Read, now.Add(-query.RunningWindow)); err != nil {
 		return err
 	}
 	if r.Collector.On {
-		if err := query.CollectorStats(ctx, m.st.DB, &r.Collector); err != nil {
+		if err := query.CollectorStats(ctx, m.st.Read, &r.Collector); err != nil {
 			return err
 		}
 	}

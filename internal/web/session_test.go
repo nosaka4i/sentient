@@ -69,6 +69,7 @@ func TestSessionPage(t *testing.T) {
 		`<span class="task">find the &lt;crash&gt;</span>`,
 		`<span class="tag">Explore</span>`,
 		`<span>prompt 1</span>`,
+		`<span>Oct 7 14:11</span>`, // the date too: a bare "14:11" reads as today
 		`(no description)`,
 	} {
 		if !strings.Contains(body, want) {

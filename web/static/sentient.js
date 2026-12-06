@@ -12,9 +12,10 @@
     });
   }
 
-  // prompt page: drawers (the trace, the files changed) open and close from
-  // their button; a tile linking to #<name> opens the drawer
-  ['trace', 'files'].forEach(function (name) {
+  // prompt page: every section but Needs attention (the reply, the files, the
+  // network, the trace) starts folded and opens and closes from its header row;
+  // a tile linking to #<name> opens the drawer
+  ['reply', 'trace', 'files', 'network'].forEach(function (name) {
     var btn = document.getElementById(name + '-toggle');
     var body = document.getElementById(name + '-body');
     var card = document.getElementById(name);
@@ -23,22 +24,22 @@
       body.hidden = !open;
       if (card) card.classList.toggle('collapsed', !open);
       btn.setAttribute('aria-expanded', open ? 'true' : 'false');
-      btn.querySelector('.lbl-txt').textContent = open ? btn.dataset.hide : btn.dataset.show;
+      var lbl = btn.querySelector('.lbl-txt');
+      if (lbl) lbl.textContent = open ? btn.dataset.hide : btn.dataset.show;
     };
     btn.addEventListener('click', function () { set(body.hidden); });
+    // a section whose title is the toggle opens from anywhere on its header
+    var head = btn.closest('.card-head');
+    if (head && btn.classList.contains('head-toggle')) {
+      head.addEventListener('click', function (e) {
+        if (e.target.closest('a') || btn.contains(e.target)) return;
+        set(body.hidden);
+      });
+    }
     document.querySelectorAll('a[href="#' + name + '"]').forEach(function (a) {
       a.addEventListener('click', function () { set(true); });
     });
   });
-  var rBtn = document.getElementById('reply-toggle');
-  var rBody = document.getElementById('reply-body');
-  if (rBtn && rBody) {
-    rBtn.addEventListener('click', function () {
-      var clamped = rBody.classList.toggle('clamped');
-      rBtn.textContent = clamped ? 'more' : 'less';
-      rBtn.setAttribute('aria-expanded', clamped ? 'false' : 'true');
-    });
-  }
 
   // filter selects apply as soon as they change
   document.querySelectorAll('select[data-autosubmit]').forEach(function (sel) {

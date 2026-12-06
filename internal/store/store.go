@@ -22,6 +22,12 @@ const DBFileName = "sentient.db"
 // Store is an open sentient database.
 type Store struct {
 	DB *sql.DB
+	// Read is a separate set of read-only connections for the API and the web
+	// pages. DB has one connection that the ingester, the collector and the
+	// merge hold for minutes at a time; a page that had to wait for it timed out
+	// after 10 seconds. In WAL mode readers run beside the writer, so these
+	// never wait for it.
+	Read *sql.DB
 	// MigratedFrom is the schema version the file was at when it was opened
 	// (0 for a new database); it equals SchemaVersion() when nothing was applied.
 	MigratedFrom int
@@ -66,11 +72,32 @@ func OpenPath(ctx context.Context, path string) (*Store, error) {
 	}
 	// The file holds raw agent transcripts: keep it private.
 	_ = os.Chmod(path, 0o600)
+	// The reader opens after the migrations, so it never sees a half-made schema.
+	rq := url.Values{}
+	rq.Add("_pragma", "busy_timeout(10000)")
+	rq.Add("_pragma", "query_only(ON)")
+	rq.Add("_pragma", "cache_size(-8000)") // 8 MB each: the box has 2 GB
+	rdb, err := sql.Open("sqlite", "file:"+path+"?"+rq.Encode())
+	if err != nil {
+		db.Close()
+		return nil, fmt.Errorf("open %s for reading: %w", path, err)
+	}
+	rdb.SetMaxOpenConns(readConns)
+	s.Read = rdb
 	return s, nil
 }
 
+// readConns is how many pages may read at once.
+const readConns = 4
+
 // Close closes the database.
-func (s *Store) Close() error { return s.DB.Close() }
+func (s *Store) Close() error {
+	err := s.Read.Close()
+	if e := s.DB.Close(); err == nil {
+		err = e
+	}
+	return err
+}
 
 // ChainHash computes a raw record's hash: it covers the previous record's
 // hash, so editing or deleting any earlier record breaks the chain.

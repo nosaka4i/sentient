@@ -159,12 +159,14 @@ WHERE p.started_at >= ? AND p.started_at < ?`, from, to)
 }
 
 // actionRows tallies the actions matching where (a condition on alias a,
-// with its args) into the summary rows.
+// with its args) into the summary rows. Actions only the kernel saw count
+// too: they are steps in the trace and in the lists' action counts, and a
+// tile that left them out would not add up to either.
 func actionRows(ctx context.Context, db *sql.DB, where string, args []any, rows map[string]*ActivityRow) error {
 	r, err := db.QueryContext(ctx, `
 SELECT a.resource, a.action, COALESCE(a.path, ''), a.failed, a.lines_added, a.lines_removed, COALESCE(s.repo_root, '')
 FROM actions a LEFT JOIN sessions s ON s.id = a.session_id
-WHERE a.evidence <> 'kernel' AND (`+where+`)`, args...)
+WHERE (`+where+`)`, args...)
 	if err != nil {
 		return fmt.Errorf("actions: %w", err)
 	}

@@ -474,6 +474,8 @@ footer.cli code { font-family: var(--mono); color: var(--text-2); background: va
 .files details[open] .tw { transform: rotate(90deg); }
 .files .fpath { font-family: var(--mono); font-size: 14px; color: var(--text); overflow-wrap: anywhere; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .files .stat { font-family: var(--mono); font-size: 12.5px; white-space: nowrap; }
+.files .readrow { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 16px 10px 44px; }
+.files .readrow .stat { color: var(--text-3); }
 .files .commit { font-size: 12px; color: var(--text-3); padding: 0 16px 8px 44px; }
 pre.diff { margin: 0 16px 14px 44px; padding: 10px 0; overflow-x: auto; max-width: calc(100% - 60px); background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px; font: 12.5px/1.6 var(--mono); color: var(--text-2); }
 pre.diff span { display: block; padding: 0 12px; white-space: pre; min-width: max-content; }
@@ -655,6 +657,12 @@ a.chip { text-decoration: none; }
 .events .ev .w .repo { color: var(--text-2); }
 .events .ev.failed::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--low); }
 .card-head .chip { margin-left: auto; }
+.card-head:has(.head-toggle) { cursor: pointer; }
+.card-head:has(.head-toggle):hover { background: var(--hover); }
+.head-toggle { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; font: inherit; letter-spacing: inherit; text-transform: inherit; color: inherit; }
+.head-toggle:focus-visible { outline: 2px solid var(--high); outline-offset: 2px; border-radius: 4px; }
+.head-toggle svg { color: var(--text-3); transition: transform .15s; }
+.card.collapsed .head-toggle svg { transform: rotate(-90deg); }
 .card-head .hint + .chip { margin-left: 0; }
 .chip .box { width: 12px; height: 12px; border-radius: 3px; box-shadow: inset 0 0 0 1px var(--border-strong); display: grid; place-items: center; }
 .chip .box svg { display: none; }
@@ -724,7 +732,6 @@ details > summary.step::-webkit-details-marker { display: none; }
 .bg-list .t { color: var(--text-3); }
 .tag.unrep { color: var(--text); background: rgba(225, 70, 170, 0.14); box-shadow: inset 0 0 0 1px rgba(225, 70, 170, 0.55); }
 .tag.unver { color: var(--text); background: var(--surface-2); }
-.tiles.compact .tile.zero { display: none; }
 .tag.hi { color: var(--high); }
 
 .session-block { margin-bottom: 28px; }
@@ -804,6 +811,15 @@ details > summary.step::-webkit-details-marker { display: none; }
 .tl .c mark { background: rgba(255, 214, 10, 0.28); color: inherit; border-radius: 3px; padding: 0 2px; }
 .pager { display: flex; align-items: center; gap: 14px; padding: 10px 16px; border-top: 1px solid var(--border); font-size: 12.5px; color: var(--text-3); }
 .pager a { color: var(--high); }
+.filesum { margin: 0; padding: 10px 16px; font-size: 13.5px; color: var(--text-2); border-bottom: 1px solid var(--border); }
+.filesum b { color: var(--text); font-weight: 650; font-variant-numeric: tabular-nums; }
+.filesum .sep { color: var(--text-3); padding: 0 6px; }
+.filesum .warn { color: var(--text); font-weight: 650; }
+.netlist { list-style: none; margin: 0; padding: 0; }
+.netlist li { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 12px; padding: 9px 16px; border-bottom: 1px solid var(--border); font-size: 13.5px; align-items: baseline; }
+.netlist li:last-child { border-bottom: 0; }
+.netlist .host { font-family: var(--mono); overflow-wrap: anywhere; }
+.netlist .by { color: var(--text-2); font-size: 12.5px; text-align: right; }
 .bglink { margin: 0; padding: 10px 16px; font-size: 13px; color: var(--text-3); border-top: 1px solid var(--border); }
 .bglink a { color: var(--high); }
 .card-head .seg { margin-left: auto; }

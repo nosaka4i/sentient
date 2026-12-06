@@ -548,6 +548,8 @@ message Prompt {
   string session_id = 8;
   int64 actions = 9;
   int64 flags = 10;
+  // Time the agent says it spent working; unset when it does not say.
+  google.protobuf.Duration active = 11;
 }
 
 message StatusResponse {

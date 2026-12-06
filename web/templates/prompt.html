@@ -9,13 +9,15 @@
     <details class="fulltext"><summary>Show full prompt</summary><pre>{{.Head.Full}}</pre></details>
 {{- end}}
     <p class="pmeta">
-      <span><time datetime="{{.Head.ISO}}">{{.Head.Date}}</time>{{if .Head.End}}&ndash;{{.Head.End}}{{end}}</span>
+      <span><time datetime="{{.Head.ISO}}">{{if .Head.Invoked}}{{.Head.Invoked}}{{else}}{{.Head.Date}}{{end}}</time></span>
       <span>{{template "agent-icon" .Head.Agent}}</span>
       {{- if .Head.Repo}}
       <span class="repo">{{.Head.Repo}}</span>
       {{- end}}
       <span>session <a class="sess" href="{{.Head.SessionHref}}" title="All prompts in this session">{{.Head.SessionShort}}</a></span>
-      <span>{{.Head.Duration}}</span>
+      {{- if .Head.Duration}}
+      <span title="Time the agent says it spent working">{{.Head.Duration}}</span>
+      {{- end}}
       <span>{{if .Head.Running}}<span class="state-running"><span class="running-dot" aria-hidden="true"></span>running</span>{{else}}<span class="state-done"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5L19 7"/></svg>done</span>{{end}}</span>
     </p>
   </div>
@@ -23,22 +25,23 @@
 {{- if .Reply}}
 
   <!-- AGENT'S REPLY -->
-  <section class="card" aria-labelledby="h-reply">
+  <section class="card collapsed" id="reply" aria-labelledby="h-reply">
     <div class="card-head">
-      <h2 id="h-reply">Agent's reply</h2>
+      <h2 id="h-reply"><button class="head-toggle" id="reply-toggle" type="button" aria-expanded="false" aria-controls="reply-body" title="Show or hide the reply">Agent's reply
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+      </button></h2>
       {{- if .ReplyTime}}
       <span class="hint">{{.ReplyTime}}</span>
       {{- end}}
     </div>
+    <div class="trace-body" id="reply-body" hidden>
     <div class="reply">
-      <div class="body{{if .ReplyLong}} clamped{{end}}" id="reply-body">
+      <div class="body">
 {{- range .Reply}}
         <p>{{.}}</p>
 {{- end}}
       </div>
-{{- if .ReplyLong}}
-      <button class="linkbtn" id="reply-toggle" type="button" aria-expanded="false" aria-controls="reply-body">more</button>
-{{- end}}
+    </div>
     </div>
   </section>
 {{- end}}
@@ -49,23 +52,6 @@
       <h2 id="h-what">What happened</h2>
     </div>
     <div class="tiles compact">
-      <a class="tile" href="#trace">
-        <span class="lbl"><b>agent log</b></span>
-        <span class="num">{{.Evidence.AgentLog}}</span>
-        <span class="sum">
-          {{- if and .Evidence.Watched .Evidence.Unverified}}<span class="tag unver" title="logged by the agent, but the kernel has no record of it">{{.Evidence.Unverified}} unverified</span> {{end}}
-          {{- if and .Evidence.Watched .Evidence.NotChecked}}<span class="tag" title="logged actions the kernel record cannot be compared with yet, such as web fetches">{{.Evidence.NotChecked}} not checked</span> {{end}}
-          {{- if .Evidence.NotCompared}}<span class="tag pause" title="the agent logged them while recording was paused, so the kernel has no record to compare them with">{{.Evidence.NotCompared}} not compared</span> {{end}}
-          {{- if .Evidence.Pending}}<span class="tag" title="commands of a prompt that is still running, not matched yet">{{.Evidence.Pending}} pending</span>{{end}}
-          {{- if not (or .Evidence.Unverified .Evidence.NotChecked .Evidence.NotCompared .Evidence.Pending)}}&nbsp;{{end}}</span>
-      </a>
-{{- if .Evidence.Watched}}
-      <a class="tile" href="#trace">
-        <span class="lbl"><b>kernel log</b></span>
-        <span class="num">{{.Evidence.KernelLog}}</span>
-        <span class="sum" title="seen by the kernel, agent did not log">{{if .Evidence.Unreported}}<span class="tag unrep">{{.Evidence.Unreported}} unreported</span>{{else}}&nbsp;{{end}}</span>
-      </a>
-{{- end}}
 {{- template "tiles" .Tiles}}
     </div>
 {{- if .Evidence.BackgroundHref}}
@@ -73,18 +59,22 @@
 {{- end}}
   </section>
 
-{{- if .Files}}
+{{- if or .Files .Reads}}
+{{- $n := .FilesTotal}}
 
-  <!-- FILES CHANGED -->
+  <!-- FILES: the changed ones with their diffs, then the ones only read -->
   <section class="card collapsed" id="files" aria-labelledby="h-files">
     <div class="card-head">
-      <h2 id="h-files">Files changed <span class="count">({{len .Files}})</span></h2>
-      <span class="hint mono"><span class="add">+{{.FilesAdded}}</span> <span class="del">&minus;{{.FilesRemoved}}</span></span>
-      <button class="chip" id="files-toggle" type="button" aria-expanded="false" aria-controls="files-body" data-show="Show {{len .Files}} file{{if ne (len .Files) 1}}s{{end}}" data-hide="Hide files">
-        <span class="lbl-txt">Show {{len .Files}} file{{if ne (len .Files) 1}}s{{end}}</span>
+      <h2 id="h-files"><button class="head-toggle" id="files-toggle" type="button" aria-expanded="false" aria-controls="files-body" title="Show or hide the files">Files <span class="count">({{$n}})</span>
         <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
-      </button>
+      </button></h2>
+      {{- if .Files}}
+      <span class="hint mono"><span class="add">+{{.FilesAdded}}</span> <span class="del">&minus;{{.FilesRemoved}}</span></span>
+      {{- end}}
     </div>
+    <p class="filesum">{{.FileSum.Lead}}
+      {{- range $i, $p := .FileSum.Parts}}{{if $i}}<span class="sep">&middot;</span>{{else}} {{end}}<b>{{$p.N}}</b> {{$p.Word}}{{end}}
+      {{- if .FileSum.Outside}}<span class="sep">&middot;</span><span class="warn">{{.FileSum.Outside}} outside the repo</span>{{end}}</p>
     <div class="trace-body" id="files-body" hidden>
     <ul class="files">
 {{- range .Files}}
@@ -100,6 +90,31 @@
         </details>
       </li>
 {{- end}}
+{{- range .Reads}}
+      <li class="readrow">
+        <span class="fpath">{{.Path}}{{if .Outside}} <span class="tag outside">outside repo</span>{{end}}</span>
+        <span class="stat">read{{if gt .N 1}} &times;{{.N}}{{end}}</span>
+      </li>
+{{- end}}
+    </ul>
+    </div>
+  </section>
+{{- end}}
+
+{{- if .Network}}
+
+  <!-- NETWORK -->
+  <section class="card collapsed" id="network" aria-labelledby="h-net">
+    <div class="card-head">
+      <h2 id="h-net"><button class="head-toggle" id="network-toggle" type="button" aria-expanded="false" aria-controls="network-body" title="Show or hide the connections">Network <span class="count">({{len .Network}})</span>
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+      </button></h2>
+    </div>
+    <div class="trace-body" id="network-body" hidden>
+    <ul class="netlist">
+{{- range .Network}}
+      <li><span class="host">{{.Host}}</span><span class="by">{{.Step}} · {{.Clock}}</span></li>
+{{- end}}
     </ul>
     </div>
   </section>
@@ -108,11 +123,9 @@
   <!-- TRACE -->
   <section class="card collapsed" id="trace" aria-labelledby="h-trace">
     <div class="card-head">
-      <h2 id="h-trace">Trace <span class="count">({{.StepCount}})</span></h2>
-      <button class="chip" id="trace-toggle" type="button" aria-expanded="false" aria-controls="trace-body" data-show="Show all {{.StepCount}} steps" data-hide="Hide steps">
-        <span class="lbl-txt">Show all {{.StepCount}} steps</span>
+      <h2 id="h-trace"><button class="head-toggle" id="trace-toggle" type="button" aria-expanded="false" aria-controls="trace-body" title="Show or hide the steps">Trace <span class="count">({{.StepCount}})</span>
         <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
-      </button>
+      </button></h2>
     </div>
     <div class="trace-body" id="trace-body" hidden>
       <ol class="steps">

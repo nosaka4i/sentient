@@ -21,7 +21,7 @@ func (s *Server) AlertList(ctx context.Context, req *sentientpb.AlertListRequest
 	if !validStatus(req.GetStatus()) || !validSeverity(req.GetSeverity()) || req.GetLimit() < 0 || req.GetLimit() > query.MaxListedAlerts {
 		return nil, status.Errorf(codes.InvalidArgument, "status open|reviewed, severity high|medium|low, limit 0..%d", query.MaxListedAlerts)
 	}
-	l, err := query.ListAlerts(ctx, s.db, query.AlertFilter{Status: req.GetStatus(), Severity: req.GetSeverity(), Limit: int(req.GetLimit())})
+	l, err := query.ListAlerts(ctx, s.rdb, query.AlertFilter{Status: req.GetStatus(), Severity: req.GetSeverity(), Limit: int(req.GetLimit())})
 	if err != nil {
 		return nil, status.Errorf(codes.Internal, "alert list: %v", err)
 	}
@@ -40,7 +40,7 @@ func (s *Server) AlertList(ctx context.Context, req *sentientpb.AlertListRequest
 
 // AlertDetail implements sentientpb.SentientServer.
 func (s *Server) AlertDetail(ctx context.Context, req *sentientpb.AlertDetailRequest) (*sentientpb.AlertDetailResponse, error) {
-	d, err := query.GetAlert(ctx, s.db, req.GetId())
+	d, err := query.GetAlert(ctx, s.rdb, req.GetId())
 	if errors.Is(err, query.ErrNotFound) {
 		return nil, status.Error(codes.NotFound, "no such alert")
 	}

@@ -347,6 +347,26 @@ CREATE TABLE rule_cursor (
 	rules_version INTEGER NOT NULL
 );
 `,
+	// 15: more runs of one logged command. A line the agent wrote once can run
+	// many times (inside a loop or a shell function) and the kernel sees one
+	// process per run, but a logged command pairs with one process. The other
+	// runs are recorded here, against the action they repeat, so they are
+	// explained and not left over as unreported commands.
+	`
+CREATE TABLE part_runs (
+	exec_id   TEXT PRIMARY KEY REFERENCES processes(exec_id),
+	action_id INTEGER NOT NULL REFERENCES actions(id)
+);
+CREATE INDEX part_runs_action ON part_runs(action_id);
+`,
+	// 16: time the agent says it spent working on a prompt. A prompt's start to
+	// its last record includes every wait for the person (a question left
+	// open over a weekend reads as 65 hours), so the agent's own count is
+	// kept apart. NULL: the agent did not say. Filled from the log by
+	// BackfillActive for prompts ingested before this column existed.
+	`
+ALTER TABLE prompts ADD COLUMN active_ms INTEGER;
+`,
 }
 
 // SchemaVersion is the version the code expects.

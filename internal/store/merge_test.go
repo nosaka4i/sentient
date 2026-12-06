@@ -134,6 +134,50 @@ func TestUnexplainedAndKernelActions(t *testing.T) {
 	}
 }
 
+func TestAPartRunExplainsAProcessThatWasUnreported(t *testing.T) {
+	st, sid := mergeFixture(t)
+	ctx := context.Background()
+	tx, _ := st.Begin(ctx)
+	defer tx.Rollback()
+	if _, err := tx.UpsertSession(ctx, Session{Agent: "claude", AgentSessionID: "s", TS: "2026-10-17T10:00:00.000000000Z"}); err != nil {
+		t.Fatal(err)
+	}
+	un, _ := tx.Unexplained(ctx)
+	if len(un) != 1 {
+		t.Fatalf("Unexplained = %+v", un)
+	}
+	// the process was already recorded as a kernel-only action
+	if err := tx.AddKernelAction(ctx, Action{SessionID: sid, ExecID: un[0].ExecID, TS: un[0].StartedAt, Resource: "command", Action: "execute", Path: "ls"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.AddAction(ctx, Action{SessionID: sid, TS: un[0].StartedAt, Resource: "command", Action: "execute", Path: "ls", Evidence: "log", ToolUseID: "x"}); err != nil {
+		t.Fatal(err)
+	}
+	var logged int64
+	tx.tx.QueryRowContext(ctx, `SELECT id FROM actions WHERE tool_use_id = 'x'`).Scan(&logged)
+
+	// the logged line it repeats now accounts for it
+	if err := tx.AddPartRun(ctx, logged, un[0].ExecID); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.AddPartRun(ctx, logged, un[0].ExecID); err != nil {
+		t.Fatal(err) // twice is the same
+	}
+	var kernelOnly, runs int
+	tx.tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM actions WHERE exec_id = ? AND evidence = 'kernel'`, un[0].ExecID).Scan(&kernelOnly)
+	tx.tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM part_runs WHERE action_id = ?`, logged).Scan(&runs)
+	if kernelOnly != 0 || runs != 1 {
+		t.Errorf("%d kernel-only actions, %d runs recorded; want 0 and 1", kernelOnly, runs)
+	}
+	if got, _ := tx.Unexplained(ctx); len(got) != 0 {
+		t.Errorf("a recorded repeat is still unexplained: %+v", got)
+	}
+	tx.tx.ExecContext(ctx, `DROP TABLE part_runs`)
+	if err := tx.AddPartRun(ctx, logged, "other"); err == nil {
+		t.Error("AddPartRun on a store error")
+	}
+}
+
 func TestMergeQueriesReportStoreErrors(t *testing.T) {
 	st, _ := mergeFixture(t)
 	ctx := context.Background()

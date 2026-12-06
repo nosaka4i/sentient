@@ -49,7 +49,8 @@ func userHome() string {
 // Server implements the Sentient service on top of the store.
 type Server struct {
 	sentientpb.UnimplementedSentientServer
-	db     *sql.DB
+	db     *sql.DB // reads and writes
+	rdb    *sql.DB // reads only (see SetReader); the same as db unless set
 	stats  *Stats
 	health HealthFunc
 	log    *slog.Logger
@@ -81,8 +82,13 @@ func (s *Server) logInterceptor() grpc.UnaryServerInterceptor {
 // traffic, which the server adds).
 type HealthFunc func(ctx context.Context) (*health.Report, error)
 
-// NewServer returns a server reading db.
-func NewServer(db *sql.DB) *Server { return &Server{db: db, stats: NewStats()} }
+// NewServer returns a server reading and writing db.
+func NewServer(db *sql.DB) *Server { return &Server{db: db, rdb: db, stats: NewStats()} }
+
+// SetReader sets a separate read-only handle for the read calls, so a page does
+// not queue behind the long jobs that hold the writer's connection. The one
+// write (reviewing an alert) still goes to the db given to NewServer.
+func (s *Server) SetReader(rdb *sql.DB) { s.rdb = rdb }
 
 // SetHealth sets what the Health call reports.
 func (s *Server) SetHealth(f HealthFunc) { s.health = f }
@@ -115,7 +121,7 @@ func (s *Server) Status(ctx context.Context, req *sentientpb.StatusRequest) (*se
 	if limit < 0 || limit > 100 {
 		return nil, status.Error(codes.InvalidArgument, "prompt_limit must be 0..100")
 	}
-	st, err := query.GetStatus(ctx, s.db, req.GetFrom().AsTime(), req.GetTo().AsTime(), limit)
+	st, err := query.GetStatus(ctx, s.rdb, req.GetFrom().AsTime(), req.GetTo().AsTime(), limit)
 	if err != nil {
 		return nil, status.Errorf(codes.Internal, "status: %v", err)
 	}

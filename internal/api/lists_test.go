@@ -13,6 +13,20 @@ import (
 	"github.com/nosaka4i/sentient/internal/query"
 )
 
+func TestActiveTimeCrossesTheWire(t *testing.T) {
+	at := time.Date(2026, 10, 17, 9, 0, 0, 0, time.UTC)
+	got := promptFromProto(promptToProto(query.PromptRow{ID: 1, Started: at, Duration: 65 * time.Hour, Active: 90 * time.Second}))
+	if got.Active != 90*time.Second || got.Duration != 65*time.Hour {
+		t.Errorf("round trip = %+v", got)
+	}
+	if none := promptToProto(query.PromptRow{ID: 2, Started: at}); none.Active != nil {
+		t.Errorf("an unreported time should be unset, got %v", none.Active)
+	}
+	if got := promptFromProto(promptToProto(query.PromptRow{ID: 2, Started: at})); got.Active != 0 {
+		t.Errorf("unset came back as %v", got.Active)
+	}
+}
+
 func TestPromptWindowRoundTrip(t *testing.T) {
 	sock := startServer(t)
 	c, err := Dial(sock, "test client")

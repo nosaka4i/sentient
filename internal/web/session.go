@@ -42,9 +42,7 @@ type sessionHead struct {
 	Pasted       int
 	Agent, Repo  string
 	Cwd          string
-	ISO, Date    string
-	End          string
-	Duration     string
+	ISO, Date    string // when it began; its length would count every wait for the person
 	PromptCount  int64
 	Actions      int64
 	Flags        int64
@@ -86,10 +84,6 @@ func newSessionPage(d *query.SessionDetail, now time.Time, home string) sessionP
 	if !d.Started.IsZero() {
 		h.ISO = d.Started.In(now.Location()).Format("2006-01-02T15:04")
 		h.Date = render.Date(d.Started, now)
-		if end := d.LastActivity; !end.IsZero() && end.After(d.Started) {
-			h.End = end.In(now.Location()).Format("15:04")
-			h.Duration = query.ShortDuration(end.Sub(d.Started))
-		}
 	}
 	if d.FirstPrompt != "" {
 		pasted, line := query.PromptLine(d.FirstPrompt)
@@ -122,7 +116,7 @@ func newSessionPage(d *query.SessionDetail, now time.Time, home string) sessionP
 	}
 	for _, sa := range d.Subagents {
 		p.Subagents = append(p.Subagents, subagentView{
-			Kind: sa.Kind, Task: sa.Task, Clock: sa.At.In(now.Location()).Format("15:04"), PromptNumber: sa.PromptNumber,
+			Kind: sa.Kind, Task: sa.Task, Clock: render.Date(sa.At, now), PromptNumber: sa.PromptNumber,
 		})
 	}
 	return p

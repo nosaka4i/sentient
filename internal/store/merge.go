@@ -3,8 +3,6 @@ package store
 import (
 	"context"
 	"fmt"
-
-	"github.com/nosaka4i/sentient/internal/background"
 )
 
 // The queries the merge (internal/merge) runs to tie the log's commands to
@@ -120,9 +118,26 @@ WITH RECURSIVE kids(exec_id) AS (
 SELECT p.exec_id, p.binary, COALESCE(p.argv, ''), COALESCE(p.cwd, ''), p.started_at, 0, 0
 FROM kids JOIN processes p ON p.exec_id = kids.exec_id
 WHERE NOT EXISTS (SELECT 1 FROM actions x WHERE x.exec_id = p.exec_id AND x.evidence <> 'kernel')
+  AND NOT EXISTS (SELECT 1 FROM part_runs r WHERE r.exec_id = p.exec_id)
   AND `+notFork+`
   AND NOT `+replaced+`
 ORDER BY p.started_at, p.exec_id`, parent)
+}
+
+// AddPartRun records a process as one more run of a logged command that is
+// already paired with another process (a line inside a loop, or a shell
+// function called more than once). Like LinkPart it removes the kernel-only
+// action the process may already have, unless an alert points at it.
+func (t *Tx) AddPartRun(ctx context.Context, actionID int64, execID string) error {
+	if _, err := t.tx.ExecContext(ctx, `
+DELETE FROM actions WHERE exec_id = ? AND evidence = 'kernel'
+  AND NOT EXISTS (SELECT 1 FROM alerts WHERE alerts.action_id = actions.id)`, execID); err != nil {
+		return fmt.Errorf("add part run: %w", err)
+	}
+	if _, err := t.tx.ExecContext(ctx, `INSERT OR IGNORE INTO part_runs (exec_id, action_id) VALUES (?, ?)`, execID, actionID); err != nil {
+		return fmt.Errorf("add part run: %w", err)
+	}
+	return nil
 }
 
 // notForkOf is the condition (on the processes row aliased a) that a process is
@@ -178,27 +193,21 @@ WHERE exec_id IN (SELECT p.exec_id FROM process_attribution a JOIN processes p O
 	return nil
 }
 
-// ToolRuns lists the redirected grep and find runs (see background.IsToolRun)
-// that fit inside a wrapper shell: the collector records them with no parent,
-// so only the shell's lifetime and directory tie them to it.
+// ToolRuns lists the runs of the agent's own binary that fit inside a wrapper
+// shell: the shell's grep and find are that binary under another name. The
+// collector records them with no parent, and keeps nothing parentless but the
+// agent's binary, so the shell's lifetime and directory are what tie them to
+// it. No flag list is used: Claude Code's injected flags change between
+// versions. Whether one is a run of a logged command is decided by the end of
+// its arguments (merge.ranAs).
 func (t *Tx) ToolRuns(ctx context.Context, shell string) ([]ProcRef, error) {
-	like := ""
-	var args []any
-	args = append(args, shell)
-	for _, pre := range background.ToolRunPrefixes() {
-		if like != "" {
-			like += " OR "
-		}
-		like += "p.argv LIKE ?"
-		args = append(args, pre+"%")
-	}
 	return t.procs(ctx, `
 SELECT p.exec_id, p.binary, COALESCE(p.argv, ''), COALESCE(p.cwd, ''), p.started_at, 0, 0
 FROM processes s
 JOIN processes p ON p.cwd = s.cwd AND p.started_at >= s.started_at AND (s.exited_at IS NULL OR p.started_at <= s.exited_at)
-WHERE s.exec_id = ? AND COALESCE(p.parent_exec_id, '') = '' AND (`+like+`)
+WHERE s.exec_id = ? AND COALESCE(p.parent_exec_id, '') = ''
   AND NOT EXISTS (SELECT 1 FROM actions x WHERE x.exec_id = p.exec_id AND x.evidence <> 'kernel')
-ORDER BY p.started_at, p.exec_id`, args...)
+ORDER BY p.started_at, p.exec_id`, shell)
 }
 
 // agentChild is the condition (on processes p and its attribution a) for a
@@ -264,6 +273,7 @@ WHERE s.ended_at >= p.started_at
   AND COALESCE(a.background, '') = ''
   AND NOT EXISTS (SELECT 1 FROM actions x WHERE x.exec_id = p.exec_id)
   AND NOT EXISTS (SELECT 1 FROM call_links l WHERE l.shell_exec_id = p.exec_id)
+  AND NOT EXISTS (SELECT 1 FROM part_runs r WHERE r.exec_id = p.exec_id)
   AND `+notFork+`
   AND NOT `+replaced+`
   AND (EXISTS (SELECT 1 FROM call_links l WHERE l.shell_exec_id = p.parent_exec_id)

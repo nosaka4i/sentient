@@ -18,12 +18,16 @@ func sampleDetail() *query.PromptDetail {
 		rows = append(rows, query.ActivityRow{Resource: r[0], Action: r[1]})
 	}
 	rows[0].Count, rows[0].Repos = 1, 1
+	rows[1].Count, rows[1].Outside = 4, 1 // file read
+	rows[2].Count = 1                     // file create
+	rows[3].Count = 1                     // file update
 	rows[5].Count, rows[5].Failed = 3, 1
+	rows[7].Count = 1 // network connect
 	return &query.PromptDetail{
 		HistoryBegins: now.Add(-48 * time.Hour),
 		RepoRoot:      "/w/nosaka",
 		Prompt: query.PromptRow{
-			ID: 7, Text: "make the build <use> staging\nand then tell me", Started: started, Duration: 12 * time.Minute,
+			ID: 7, Text: "make the build <use> staging\nand then tell me", Started: started, Duration: 12 * time.Hour, Active: 8 * time.Minute,
 			Agent: "claude", Repo: "nosaka", SessionID: "404dabcd", Actions: 5,
 		},
 		Activity: rows,
@@ -41,6 +45,7 @@ func sampleDetail() *query.PromptDetail {
 			{N: 5, Offset: 3 * time.Minute, Resource: "command", Action: "execute", Path: "pwd", Evidence: "log", Unverified: true},
 			{N: 6, Offset: 4 * time.Minute, Resource: "command", Action: "execute", Path: "id", Evidence: "kernel", Unreported: true},
 			{N: 7, Offset: 6 * time.Minute, Resource: "file", Action: "update", Path: "/home/u/.zshrc", Evidence: "both", Alert: true},
+			{N: 8, Offset: 7 * time.Minute, Resource: "network", Action: "connect", Path: "github.com:443", Evidence: "kernel"},
 		},
 		Counts:  query.EvidenceCounts{Watched: true, AgentLog: 6, KernelLog: 3, Confirmed: 2, Unverified: 1, NotChecked: 2, Pending: 1, Unreported: 1, Background: 47, AgentID: "root/a"},
 		Reply:   "Done: changed `Config.plist` <fast>.\n\nSecond paragraph.",
@@ -66,22 +71,27 @@ func TestPromptPage(t *testing.T) {
 		`<summary>Show full prompt</summary><pre>make the build &lt;use&gt; staging`,
 		`<span class="repo">nosaka</span>`,
 		`<a class="sess" href="/session/404dabcd"`,
-		`&ndash;`, // the end time
+		`<span title="Time the agent says it spent working">8m</span>`, // not the 12 hours from start to last record
 		`<span class="state-done">`,
-		// the agent log / kernel log / background tiles, with their exceptions called out
-		`<span class="lbl"><b>agent log</b></span>
-        <span class="num">6</span>`,
-		`>1 unverified</span>`,
-		`>2 not checked</span>`,
-		`>1 pending</span>`,
-		`<span class="lbl"><b>kernel log</b></span>
-        <span class="num">3</span>`,
-		`<span class="tag unrep">1 unreported</span>`,
 		// background commands are not a tile: one quiet line links to the agent's timeline for the prompt
 		`<a href="/agent/root%2Fa?from=`,
 		`47 background commands</a> ran while the agent worked on this prompt`,
-		`<a class="tile zero" href="#trace">`, // zero tiles link to the trace (and are hidden)
-		`href="#files"`,                       // the file tiles open the files drawer
+		`<a class="tile zero" href="#trace">`, // zero tiles show, dimmed, and link to the trace
+		// the four file rows are one tile that opens the files drawer; its breakdown is over the drawer
+		`<span class="lbl"><b>file</b> / accessed</span>
+        <span class="num">6</span>`,
+		`<a class="tile" href="#files">`,
+		`6 file accesses:`,
+		`<b>4</b> read`,
+		`<b>1</b> created`,
+		`<b>1</b> edited`,
+		`<span class="warn">1 outside the repo</span>`,
+		// the network tile is a number; the hosts are in their own section
+		`<a class="tile" href="#network">`,
+		`<section class="card collapsed" id="network"`,
+		`id="network-toggle"`,
+		`<div class="trace-body" id="network-body" hidden>`,
+		`<span class="host">github.com:443</span>`,
 		`<a class="sublink warn" href="#trace">1 failed</a>`,
 		// files: the first is open, repo-relative path, diff escaped; the second is outside
 		`<details open>`,
@@ -93,24 +103,23 @@ func TestPromptPage(t *testing.T) {
 		`by Edit tool`,
 		`<span class="h">@@ Edit @@</span>`,
 		`<span class=""> same</span>`,
-		// trace: collapsed, a call header with its commands nested, builtin noted, failure tagged
-		`Show all 7 steps`,
-		`<li class="step unclaimed">`,
-		`<span class="note">· agent did not log</span>`,
-		`<span class="note">· not seen by the kernel</span>`,
+		// trace: collapsed, a call header with its commands nested, failure tagged
+		`id="trace-toggle"`,
+		`Trace <span class="count">(8)</span>`, // the header is the toggle: no "show" button
 		`<li class="step flagged">`,
 		// the files are in a drawer, closed
 		`id="files-toggle"`,
-		`Show 2 files`,
+		`Files <span class="count">(2)</span>`,
 		`<div class="trace-body" id="files-body" hidden>`,
 		`<span class="p">cd ios &amp;&amp; ls <span class="note">· 1 tool call, 2 commands</span></span>`,
-		`<span class="note">· shell builtin, never execs</span>`,
 		`<span class="tag fail">failed</span>`,
 		`<span class="t">&#43;1:00</span>`,
 		// reply
 		`<code>Config.plist</code> &lt;fast&gt;.`,
 		`<p>Second paragraph.</p>`,
+		`<section class="card collapsed" id="reply"`, // folded like the other sections
 		`id="reply-toggle"`,
+		`<div class="trace-body" id="reply-body" hidden>`,
 		`<span class="hint">`,
 	} {
 		if !strings.Contains(body, want) {
@@ -126,6 +135,86 @@ func TestPromptPage(t *testing.T) {
 	if strings.Contains(body, "<use>") || strings.Contains(body, "<fast>") {
 		t.Error("agent text was not escaped")
 	}
+	// one account of what happened: no counts or notes about which log saw what,
+	// and no prompt tile (a prompt page is about one prompt)
+	for _, bad := range []string{
+		`<b>agent log</b>`, `<b>kernel log</b>`, `<b>prompt</b>`, `unreported`, `unverified`, `not seen by the kernel`,
+		`agent did not log`, `shell builtin`, `unclaimed`, `not compared`,
+	} {
+		if strings.Contains(body, bad) {
+			t.Errorf("page should not mention %q", bad)
+		}
+	}
+}
+
+// A prompt that only read files still has a Files section: one row per file, no
+// diff, with how often it was read; the file tile opens it.
+func TestFilesSectionListsFilesOnlyRead(t *testing.T) {
+	d := sampleDetail()
+	d.Files = nil
+	d.Steps = []query.Step{
+		{N: 1, Resource: "file", Action: "read", Path: "/w/nosaka/a.go", Evidence: "log"},
+		{N: 2, Resource: "file", Action: "read", Path: "/w/nosaka/a.go", Evidence: "log"},
+		{N: 3, Resource: "file", Action: "read", Path: "/w/nosaka/b.go", Evidence: "log"},
+		{N: 4, Resource: "file", Action: "read", Path: "/etc/hosts", Evidence: "log"},
+		{N: 5, Resource: "command", Action: "execute", Path: "ls", Evidence: "log"},
+	}
+	for i := range d.Activity {
+		d.Activity[i].Count = 0
+	}
+	d.Activity[1].Count, d.Activity[1].Outside = 4, 1
+	s := newTestServer(t, &fakeSource{detail: d})
+	s.home = "/home/u"
+	_, body := get(t, s, "/prompt/7", "localhost")
+	for _, want := range []string{
+		`Files <span class="count">(3)</span>`,
+		`id="files-toggle"`,
+		`<li class="readrow">`,
+		`<span class="fpath">a.go</span>
+        <span class="stat">read &times;2</span>`,
+		`<span class="fpath">b.go</span>
+        <span class="stat">read</span>`,
+		`<span class="fpath">/etc/hosts <span class="tag outside">outside repo</span></span>`,
+		`4 file accesses:`,
+		`<a class="tile" href="#files">`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("page missing %q", want)
+		}
+	}
+	if strings.Contains(body, `class="diff"`) || strings.Contains(body, "<details open>") {
+		t.Error("a read file shows a diff")
+	}
+}
+
+// With no kernel recording the page is the same: the account is the agent's log.
+func TestPromptPageWithoutKernelIsTheSamePage(t *testing.T) {
+	d := sampleDetail()
+	d.Counts = query.EvidenceCounts{Watched: false, AgentLog: 6, NotChecked: 2, Pending: 1}
+	s := newTestServer(t, &fakeSource{detail: d})
+	_, body := get(t, s, "/prompt/7", "localhost:7357")
+	if strings.Contains(body, `<b>agent log</b>`) || strings.Contains(body, `>1 pending</span>`) {
+		t.Error("an agent log tile on the page")
+	}
+	if !strings.Contains(body, `<b>file</b> / accessed`) {
+		t.Error("the file tile is missing")
+	}
+}
+
+// An agent that does not say how long it worked gets the moment the prompt was
+// invoked, not the span from start to last record (which counts every wait).
+func TestPromptPageWithoutActiveTimeSaysWhenItWasInvoked(t *testing.T) {
+	d := sampleDetail()
+	d.Prompt.Active = 0
+	s := newTestServer(t, &fakeSource{detail: d})
+	_, body := get(t, s, "/prompt/7", "localhost:7357")
+	want := "Started " + d.Prompt.Started.In(s.now().Location()).Format("Jan 2, 2006 15:04:05")
+	if !strings.Contains(body, want) {
+		t.Errorf("page missing %q", want)
+	}
+	if strings.Contains(body, "spent working") {
+		t.Error("a working time with none reported")
+	}
 }
 
 func TestPromptPageRunningAndSparse(t *testing.T) {
@@ -140,7 +229,7 @@ func TestPromptPageRunningAndSparse(t *testing.T) {
 	_, body := get(t, s, "/prompt/7", "localhost")
 	for _, want := range []string{
 		`<span class="state-running">`,
-		`Show all 1 steps`,
+		`Trace <span class="count">(1)</span>`,
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("page missing %q", want)
@@ -149,6 +238,27 @@ func TestPromptPageRunningAndSparse(t *testing.T) {
 	for _, bad := range []string{`Files changed`, `Agent's reply`, `Show full prompt`, `class="repo"`, `<meta http-equiv="refresh"`} {
 		if strings.Contains(body, bad) {
 			t.Errorf("page should not contain %q", bad)
+		}
+	}
+}
+
+// "Show full prompt" is there only for a multi-line prompt.
+func TestShowFullPromptOnlyForMultiLinePrompts(t *testing.T) {
+	for _, tc := range []struct {
+		name, text string
+		want       bool
+	}{
+		{"one line", "fix the build", false},
+		{"one line, odd spacing", "  fix   the\tbuild  \n", false},
+		{"two lines", "fix the build\nthen test it", true},
+		{"a paste", "look at this\n<pasted_content>\na\nb\n</pasted_content>", true},
+	} {
+		d := sampleDetail()
+		d.Prompt.Text = tc.text
+		s := newTestServer(t, &fakeSource{detail: d})
+		_, body := get(t, s, "/prompt/7", "localhost")
+		if got := strings.Contains(body, "Show full prompt"); got != tc.want {
+			t.Errorf("%s: button shown = %v, want %v", tc.name, got, tc.want)
 		}
 	}
 }
@@ -222,9 +332,8 @@ func TestPausedActionsAreOneBand(t *testing.T) {
 	for _, want := range []string{
 		`<li class="pausegroup">`, `<details open>`, // 3 actions: short, so open
 		`<b>Recording was paused</b>`, ` &middot; `,
-		`3 actions here are in the agent&#39;s log but were not compared with the kernel`,
+		`3 actions in this gap`,
 		`2 commands · 1 edit · steps 3–5`,
-		`<span class="tag pause"`, `3 not compared</span>`, // the agent log tile
 		`(20s)`, // the gap's own length
 	} {
 		if !strings.Contains(strings.ReplaceAll(body, "·", "&middot;"), strings.ReplaceAll(want, "·", "&middot;")) && !strings.Contains(body, want) {
@@ -238,9 +347,9 @@ func TestPausedActionsAreOneBand(t *testing.T) {
 	if !strings.Contains(body, "plutil -p x &amp;&amp; cat x") || !strings.Contains(body, "1 tool call, 2 commands") {
 		t.Error("the Bash call inside the band lost its header")
 	}
-	// the one logged-only command outside the gap is still unverified
-	if !strings.Contains(body, "not seen by the kernel") {
-		t.Error("the unverified command outside the gap lost its note")
+	// the command only the agent logged, outside the gap, is a plain row
+	if strings.Contains(body, "not seen by the kernel") || strings.Contains(body, "not compared") {
+		t.Error("a row or band talks about which log saw it")
 	}
 }
 
@@ -260,12 +369,12 @@ func TestPauseBandCollapsesWhenLongAndNamesItsKinds(t *testing.T) {
 	if b.PauseOpen || len(b.Children) != 13 || b.PauseKind != "11 commands · 1 file read · 1 other · steps 2–14" {
 		t.Errorf("band = open %v, children %d, kinds %q", b.PauseOpen, len(b.Children), b.PauseKind)
 	}
-	if !strings.Contains(b.PauseNote, "13 actions here") {
+	if b.PauseNote != "13 actions in this gap" {
 		t.Errorf("note = %q", b.PauseNote)
 	}
 	// a band of one action
 	one, _, _ := buildTrace([]query.Step{{N: 1, Resource: "prompt", Evidence: "log"}, {N: 2, Resource: "command", Path: "c", Evidence: "log", NotCompared: true}})
-	if !one[1].PauseOpen || !strings.HasPrefix(one[1].PauseNote, "1 action here is in the agent's log") || !strings.HasSuffix(one[1].PauseKind, "step 2") {
+	if !one[1].PauseOpen || one[1].PauseNote != "1 action in this gap" || !strings.HasSuffix(one[1].PauseKind, "step 2") {
 		t.Errorf("single band = %+v", one[1])
 	}
 	// two separate pauses are two bands

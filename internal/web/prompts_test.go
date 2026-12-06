@@ -13,7 +13,7 @@ import (
 
 func promptRow(id int64, text string, started time.Time, agent, repo string) query.PromptRow {
 	return query.PromptRow{
-		ID: id, Text: text, Started: started, Duration: 5 * time.Minute,
+		ID: id, Text: text, Started: started, Duration: 5 * time.Hour, Active: 5 * time.Minute,
 		Agent: agent, Repo: repo, SessionID: "404dabcd", Actions: 3,
 	}
 }

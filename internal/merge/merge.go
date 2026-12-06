@@ -25,7 +25,7 @@ import (
 
 // matcherVersion changes whenever the matching of calls to execs does. A call
 // is settled under a version; a newer one looks at it again.
-const matcherVersion = 2
+const matcherVersion = 5
 
 // slack allows for the log and the kernel disagreeing about the clock a little.
 const slack = 5 * time.Second
@@ -305,31 +305,83 @@ func pairParts(ctx context.Context, tx *store.Tx, c store.CallRef) (int, error) 
 	if err != nil {
 		return 0, err
 	}
+	direct := len(kids) // kids[direct:] are tool runs, matched by the end of their arguments
 	kids = append(kids, tools...)
 	used := make([]bool, len(kids))
 	n := 0
+	var paired []partMatcher // the parts that have a process, to claim repeats of themselves
 	for _, p := range c.Parts {
+		text := partCommand(p.Text)
+		pm := partMatcher{actionID: p.ActionID, want: norm(text), matches: exactMatch}
+		if re := expansion(text); re != nil {
+			pm.matches = re // the shell expanded something the log shows unexpanded
+		}
 		if p.ExecID != "" {
+			paired = append(paired, pm)
 			continue
 		}
-		text := partCommand(p.Text)
-		want, matches := norm(text), exactMatch
-		if re := expansion(text); re != nil {
-			matches = re // the shell expanded something the log shows unexpanded
-		}
 		for i, k := range kids {
-			if used[i] || !matches(want, norm(ranCommand(k))) {
+			if used[i] || !ranAs(pm, k, i >= direct) {
 				continue
 			}
 			if err := tx.LinkPart(ctx, p.ActionID, k.ExecID); err != nil {
 				return n, err
 			}
 			used[i] = true
+			paired = append(paired, pm)
 			n++
 			break
 		}
 	}
+	// A line the agent wrote once can run many times (in a loop, or a shell
+	// function called more than once). Each run left over is one more run of
+	// the line it repeats, not a command nobody logged.
+	for i, k := range kids {
+		if used[i] {
+			continue
+		}
+		for _, pm := range paired {
+			if ranAs(pm, k, i >= direct) {
+				if err := tx.AddPartRun(ctx, pm.actionID, k.ExecID); err != nil {
+					return n, err
+				}
+				n++
+				break
+			}
+		}
+	}
 	return n, nil
+}
+
+// ranAs says whether process p is a run of the logged command pm describes.
+//
+// The shell's grep and find are the agent's own binary under another name, with
+// flags in front that Claude Code chooses and changes between versions
+// (2.1.330 added --encoding=UTF-8). So a tool run is not compared flag by flag:
+// what the agent typed is always the END of its arguments, and the program name
+// is the one the log gives. Any end of the argument list that matches counts.
+func ranAs(pm partMatcher, p store.ProcRef, tool bool) bool {
+	if !tool {
+		return pm.matches(pm.want, norm(ranCommand(p)))
+	}
+	prog := ""
+	if f := strings.Fields(pm.want); len(f) > 0 {
+		prog = f[0]
+	}
+	a := argv(p.Argv)
+	for j := 0; j <= len(a); j++ {
+		if pm.matches(pm.want, norm(strings.TrimSpace(prog+" "+strings.Join(a[j:], " ")))) {
+			return true
+		}
+	}
+	return false
+}
+
+// partMatcher says whether a process is a run of one logged command.
+type partMatcher struct {
+	actionID int64
+	want     string
+	matches  func(want, got string) bool
 }
 
 // exactMatch says two normalized command lines are the same.

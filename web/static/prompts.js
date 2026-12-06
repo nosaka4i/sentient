@@ -46,8 +46,11 @@
     if (!to || to - from < 60000) return s;
     return sameDay(from, to) ? s + '–' + fmtClock(to) : s + ' – ' + fmtDate(to, nowMs);
   }
-  // A prompt's duration: "<1m", "12m", "1h 5m"; a "+" while it is still running.
+  // The time the agent spent working on a prompt: "<1m", "12m", "1h 5m"; a "+"
+  // while it is still running; "–" when the agent did not say (the date column
+  // already says when it was invoked).
   function fmtDur(sec, running) {
+    if (!sec) return '–';
     var m = Math.floor(sec / 60), s;
     if (m < 1) s = '<1m';
     else if (m < 60) s = m + 'm';

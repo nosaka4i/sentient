@@ -173,7 +173,7 @@ FROM prompts p JOIN sessions s ON s.id = p.session_id WHERE p.id = ?`, id).
 		return nil, err
 	}
 
-	if d.Activity, err = promptActivity(ctx, db, p, repoRoot != ""); err != nil {
+	if d.Activity, err = promptActivity(ctx, db, p); err != nil {
 		return nil, err
 	}
 	if d.Counts.Watched, err = kernelWatched(ctx, db, p, now); err != nil {
@@ -209,17 +209,12 @@ FROM prompts p JOIN sessions s ON s.id = p.session_id WHERE p.id = ?`, id).
 	return d, nil
 }
 
-// promptActivity is the 11 summary rows scoped to the prompt.
-func promptActivity(ctx context.Context, db *sql.DB, p *PromptRow, hasRepo bool) ([]ActivityRow, error) {
+// promptActivity is the summary rows scoped to the prompt. The prompt row
+// counts none: a prompt page is about one prompt, so it would always say 1.
+func promptActivity(ctx context.Context, db *sql.DB, p *PromptRow) ([]ActivityRow, error) {
 	rows := map[string]*ActivityRow{}
 	for _, r := range StatusRows {
 		rows[r[0]+" "+r[1]] = &ActivityRow{Resource: r[0], Action: r[1]}
-	}
-	pr := rows["prompt request"]
-	pr.Count = 1
-	if hasRepo || p.Repo != "" {
-		pr.Repos = 1
-		pr.Summary = "1 repo"
 	}
 	if err := actionRows(ctx, db, `a.prompt_id = ?`, []any{p.ID}, rows); err != nil {
 		return nil, err
@@ -348,9 +343,11 @@ FROM actions a WHERE a.prompt_id = ? ORDER BY a.ts, a.id`, p.ID)
 		}
 	}
 
-	_, line := PromptLine(p.Text)
-	steps := []Step{{N: 1, Resource: "prompt", Action: "request", Path: Ellipsis(line, 120), Evidence: "log"}}
-	next := int64(2) // the number of the next numbered step
+	// The prompt is not a step: the page shows it in its own block above the
+	// reply, and the trace holds only what the agent did (so its count matches
+	// the activity tiles).
+	var steps []Step
+	next := int64(1) // the number of the next numbered step
 	files := map[string]*FileChange{}
 	var fileOrder []string
 	seenCall := map[string]bool{}

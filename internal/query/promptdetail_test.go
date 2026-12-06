@@ -82,7 +82,7 @@ func TestGetPromptDetail(t *testing.T) {
 	for _, r := range d.Activity {
 		byKey[r.Resource+" "+r.Action] = r
 	}
-	if r := byKey["prompt request"]; r.Count != 1 || r.Repos != 1 {
+	if r := byKey["prompt request"]; r.Count != 0 { // a prompt page would always say 1
 		t.Errorf("prompt tile = %+v", r)
 	}
 	if r := byKey["command execute"]; r.Count != 3 || r.Failed != 1 {
@@ -95,17 +95,19 @@ func TestGetPromptDetail(t *testing.T) {
 		t.Errorf("file read tile = %+v", r)
 	}
 
-	// Trace: the prompt, then every action in order (8 + 1).
-	if len(d.Steps) != 9 {
-		t.Fatalf("steps = %d, want 9", len(d.Steps))
+	// Trace: every action in order, and not the prompt (it has its own block).
+	if len(d.Steps) != 8 {
+		t.Fatalf("steps = %d, want 8", len(d.Steps))
 	}
-	if s := d.Steps[0]; s.N != 1 || s.Resource != "prompt" || s.Path != "make the build use staging" {
+	for _, s := range d.Steps {
+		if s.Resource == "prompt" {
+			t.Errorf("the prompt is a trace step: %+v", s)
+		}
+	}
+	if s := d.Steps[0]; s.N != 1 || s.Offset != time.Minute || s.Path != "/w/nosaka/ios/Config.plist" {
 		t.Errorf("step 1 = %+v", s)
 	}
-	if s := d.Steps[1]; s.N != 2 || s.Offset != time.Minute || s.Path != "/w/nosaka/ios/Config.plist" {
-		t.Errorf("step 2 = %+v", s)
-	}
-	cd, ls, sort := d.Steps[2], d.Steps[3], d.Steps[4]
+	cd, ls, sort := d.Steps[1], d.Steps[2], d.Steps[3]
 	if cd.CallID != "b1" || cd.CallCommand != "cd ios && ls | sort" || !cd.Builtin {
 		t.Errorf("cd step = %+v", cd)
 	}
@@ -115,7 +117,7 @@ func TestGetPromptDetail(t *testing.T) {
 	if !sort.Failed {
 		t.Errorf("sort step = %+v, want failed", sort)
 	}
-	if s := d.Steps[5]; s.CallID != "" {
+	if s := d.Steps[4]; s.CallID != "" {
 		t.Errorf("write step %+v is not part of a call", s)
 	}
 
@@ -153,7 +155,7 @@ func TestGetPromptDetail(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if d2.Reply != "reply to the second prompt" || len(d2.Steps) != 1 || len(d2.Files) != 0 {
+	if d2.Reply != "reply to the second prompt" || len(d2.Steps) != 0 || len(d2.Files) != 0 {
 		t.Errorf("second prompt = reply %q steps %d files %d", d2.Reply, len(d2.Steps), len(d2.Files))
 	}
 

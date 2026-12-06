@@ -14,10 +14,7 @@
       <span class="repo">{{.Head.Repo}}</span>
       {{- end}}
       {{- if .Head.Date}}
-      <span><time datetime="{{.Head.ISO}}">{{.Head.Date}}</time>{{if .Head.End}}&ndash;{{.Head.End}}{{end}}</span>
-      {{- end}}
-      {{- if .Head.Duration}}
-      <span>{{.Head.Duration}}</span>
+      <span><time datetime="{{.Head.ISO}}">{{.Head.Date}}</time></span>
       {{- end}}
       <span>{{.Head.PromptCount}} prompt{{if ne .Head.PromptCount 1}}s{{end}}</span>
       <span>{{.Head.Actions}} actions</span>

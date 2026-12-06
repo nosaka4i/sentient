@@ -106,7 +106,7 @@ func GetPromptWindow(ctx context.Context, db *sql.DB, req WindowRequest, now tim
 	}
 	r, err := db.QueryContext(ctx, `
 SELECT p.id, p.text, p.started_at, p.ended_at, p.last_activity_at, p.action_count, `+openFlags+`,
-       s.agent, `+repoOf+`, s.agent_session_id
+       s.agent, `+repoOf+`, s.agent_session_id, p.active_ms
 FROM prompts p JOIN sessions s ON s.id = p.session_id
 WHERE `+where+` ORDER BY p.started_at DESC, p.id DESC LIMIT ?`, append(append([]any(nil), args...), limit)...)
 	if err != nil {
@@ -119,10 +119,12 @@ WHERE `+where+` ORDER BY p.started_at DESC, p.id DESC LIMIT ?`, append(append([]
 		var p PromptRow
 		var started string
 		var ended, last sql.NullString
+		var active sql.NullInt64
 		var dir string
-		if err := r.Scan(&p.ID, &p.Text, &started, &ended, &last, &p.Actions, &p.Flags, &p.Agent, &dir, &p.SessionID); err != nil {
+		if err := r.Scan(&p.ID, &p.Text, &started, &ended, &last, &p.Actions, &p.Flags, &p.Agent, &dir, &p.SessionID, &active); err != nil {
 			return nil, err
 		}
+		p.Active = activeFor(active)
 		if p.Started, err = dbtime.Parse(started); err != nil {
 			return nil, err
 		}

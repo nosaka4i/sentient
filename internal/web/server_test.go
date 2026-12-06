@@ -147,10 +147,10 @@ func fullStatus() *query.Status {
 		Activity:      rows,
 		PromptsTotal:  6,
 		Prompts: []query.PromptRow{
-			{ID: 4, Text: "add a --json flag to list", Started: now.Add(-10 * time.Minute), Duration: 12 * time.Minute,
+			{ID: 4, Text: "add a --json flag to list", Started: now.Add(-10 * time.Minute), Duration: 12 * time.Minute, Active: 12 * time.Minute,
 				Running: true, Agent: "codex", Repo: "git-backlog", SessionID: "9c1e77", Actions: 18},
 			{ID: 1, Text: "<pasted_content>\na\nb\n</pasted_content>\nthis <crash> log", Started: now.Add(-time.Hour),
-				Duration: 36 * time.Minute, Agent: "claude", Repo: "nosaka", SessionID: "404d12", Actions: 112, Flags: 2},
+				Duration: 36 * time.Hour, Active: 36 * time.Minute, Agent: "claude", Repo: "nosaka", SessionID: "404d12", Actions: 112, Flags: 2},
 			{ID: 7, Text: "other agent", Started: now.Add(-2 * time.Hour), Agent: "gemini", Repo: "x", SessionID: "s", Flags: 1},
 		},
 	}

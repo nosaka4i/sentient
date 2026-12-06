@@ -29,7 +29,7 @@ func (s *Server) PromptWindow(ctx context.Context, req *sentientpb.PromptWindowR
 	if req.GetBefore() != nil {
 		wr.Before = req.GetBefore().AsTime()
 	}
-	w, err := query.GetPromptWindow(ctx, s.db, wr, time.Now())
+	w, err := query.GetPromptWindow(ctx, s.rdb, wr, time.Now())
 	if err != nil {
 		return nil, status.Errorf(codes.Internal, "prompt window: %v", err)
 	}
@@ -90,7 +90,7 @@ func (s *Server) SessionList(ctx context.Context, req *sentientpb.SessionListReq
 	if req.GetDays() < 0 || req.GetDays() > maxWindowDays {
 		return nil, status.Errorf(codes.InvalidArgument, "days must be 0..%d", maxWindowDays)
 	}
-	l, err := query.ListSessions(ctx, s.db, int(req.GetDays()), time.Now())
+	l, err := query.ListSessions(ctx, s.rdb, int(req.GetDays()), time.Now())
 	if err != nil {
 		return nil, status.Errorf(codes.Internal, "session list: %v", err)
 	}
@@ -170,7 +170,7 @@ func sessionOptionsFromProto(opts []*sentientpb.SessionOption) []query.SessionOp
 
 // SessionDetail implements sentientpb.SentientServer.
 func (s *Server) SessionDetail(ctx context.Context, req *sentientpb.SessionDetailRequest) (*sentientpb.SessionDetailResponse, error) {
-	d, err := query.GetSessionDetail(ctx, s.db, req.GetSessionId(), time.Now())
+	d, err := query.GetSessionDetail(ctx, s.rdb, req.GetSessionId(), time.Now())
 	if errors.Is(err, query.ErrNotFound) {
 		return nil, status.Error(codes.NotFound, "no such session")
 	}
@@ -244,15 +244,20 @@ func (c *Client) SessionDetail(ctx context.Context, sessionID string) (*query.Se
 }
 
 func promptToProto(p query.PromptRow) *sentientpb.Prompt {
-	return &sentientpb.Prompt{
+	out := &sentientpb.Prompt{
 		Id: p.ID, Text: p.Text, Started: timestamppb.New(p.Started), Duration: durationpb.New(p.Duration),
 		Running: p.Running, Agent: p.Agent, Repo: p.Repo, SessionId: p.SessionID, Actions: p.Actions, Flags: p.Flags,
 	}
+	if p.Active > 0 {
+		out.Active = durationpb.New(p.Active)
+	}
+	return out
 }
 
 func promptFromProto(p *sentientpb.Prompt) query.PromptRow {
 	return query.PromptRow{
 		ID: p.GetId(), Text: p.GetText(), Started: p.GetStarted().AsTime(), Duration: p.GetDuration().AsDuration(),
+		Active:  p.GetActive().AsDuration(),
 		Running: p.GetRunning(), Agent: p.GetAgent(), Repo: p.GetRepo(), SessionID: p.GetSessionId(),
 		Actions: p.GetActions(), Flags: p.GetFlags(),
 	}

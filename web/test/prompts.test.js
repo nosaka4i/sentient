@@ -34,7 +34,9 @@ test('esc escapes everything that matters in HTML', () => {
 });
 
 test('fmtDur', () => {
-  assert.equal(P.fmtDur(0, false), '<1m');
+  assert.equal(P.fmtDur(0, false), '–'); // the agent did not say
+  assert.equal(P.fmtDur(0, true), '–');
+  assert.equal(P.fmtDur(1, false), '<1m');
   assert.equal(P.fmtDur(59, false), '<1m');
   assert.equal(P.fmtDur(720, false), '12m');
   assert.equal(P.fmtDur(3600, false), '1h');

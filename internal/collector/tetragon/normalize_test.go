@@ -261,6 +261,60 @@ func TestAProcessAlreadyRunningIsRegisteredByItsFirstEvent(t *testing.T) {
 	}
 }
 
+// An agent that started before sentientd never shows its own exec. Its
+// children carry it as the event's parent, which registers it, so the session
+// is still recorded (2026-11-30: a session older than the daemon had every
+// command dropped).
+func TestAnAgentOlderThanTheDaemonIsRegisteredByItsChildren(t *testing.T) {
+	rec := newRecorder()
+	n := normalizer(rec)
+	agent := proc("old", "", "/home/ubuntu/.local/share/claude/versions/2.1.330", "")
+	wrapper := proc("w", "old", "/bin/bash", "-c ls")
+	ls := proc("l", "w", "/usr/bin/ls", "")
+	stranger := proc("s", "", "/usr/bin/vim", "")
+	strangerKid := proc("sk", "s", "/bin/sh", "")
+
+	exec := func(p, parent *tetragon.Process) *tetragon.GetEventsResponse {
+		return &tetragon.GetEventsResponse{Event: &tetragon.GetEventsResponse_ProcessExec{ProcessExec: &tetragon.ProcessExec{Process: p, Parent: parent}}}
+	}
+	for _, e := range []*tetragon.GetEventsResponse{exec(wrapper, agent), exec(ls, wrapper), exec(strangerKid, stranger)} {
+		if err := n.Handle(ctx, e); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var ids []string
+	for _, p := range rec.procs {
+		ids = append(ids, p.ExecID)
+	}
+	if len(ids) != 3 || ids[0] != "old" || ids[1] != "w" || ids[2] != "l" {
+		t.Fatalf("kept %v, want [old w l]", ids)
+	}
+	if rec.procs[1].ParentExecID != "old" {
+		t.Errorf("wrapper parent = %q, want old", rec.procs[1].ParentExecID)
+	}
+
+	// a hook from a child of an agent we have not seen registers the agent too
+	rec2 := newRecorder()
+	n2 := normalizer(rec2)
+	k := &tetragon.GetEventsResponse{Event: &tetragon.GetEventsResponse_ProcessKprobe{ProcessKprobe: &tetragon.ProcessKprobe{
+		Process: wrapper, Parent: agent, FunctionName: "security_path_unlink", Args: []*tetragon.KprobeArgument{pathArgOf("/d"), pathArgOf("/d/f")}}}}
+	if err := n2.Handle(ctx, k); err != nil {
+		t.Fatal(err)
+	}
+	if len(rec2.procs) != 2 || rec2.procs[0].ExecID != "old" || len(rec2.events) != 1 {
+		t.Errorf("procs %+v events %+v", rec2.procs, rec2.events)
+	}
+
+	// a sink error while registering the parent is returned
+	for _, e := range []*tetragon.GetEventsResponse{exec(wrapper, agent), k} {
+		badRec := newRecorder()
+		badRec.failOn = "process"
+		if err := normalizer(badRec).Handle(ctx, e); err != errFail {
+			t.Errorf("a sink error on the parent: err = %v", err)
+		}
+	}
+}
+
 func TestHooksAreMapped(t *testing.T) {
 	agent := proc("a", "", "/home/ubuntu/.local/bin/claude", "")
 	sock := &tetragon.KprobeArgument{Arg: &tetragon.KprobeArgument_SockArg{SockArg: &tetragon.KprobeSock{Family: "AF_INET", Daddr: "10.0.0.1", Dport: 8080}}}

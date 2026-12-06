@@ -15,7 +15,7 @@ import (
 
 // ListAgents implements sentientpb.SentientServer.
 func (s *Server) ListAgents(ctx context.Context, _ *sentientpb.ListAgentsRequest) (*sentientpb.ListAgentsResponse, error) {
-	rows, err := query.ListAgents(ctx, s.db)
+	rows, err := query.ListAgents(ctx, s.rdb)
 	if err != nil {
 		return nil, status.Errorf(codes.Internal, "agents: %v", err)
 	}
@@ -28,7 +28,7 @@ func (s *Server) ListAgents(ctx context.Context, _ *sentientpb.ListAgentsRequest
 
 // AgentDetail implements sentientpb.SentientServer.
 func (s *Server) AgentDetail(ctx context.Context, req *sentientpb.AgentDetailRequest) (*sentientpb.AgentDetailResponse, error) {
-	d, err := query.GetAgent(ctx, s.db, req.GetId())
+	d, err := query.GetAgent(ctx, s.rdb, req.GetId())
 	if errors.Is(err, query.ErrNotFound) {
 		return nil, status.Error(codes.NotFound, "no such agent")
 	}
@@ -58,7 +58,7 @@ func (s *Server) AgentTimeline(ctx context.Context, req *sentientpb.AgentTimelin
 	if req.GetTo() != nil {
 		f.To = req.GetTo().AsTime()
 	}
-	t, err := query.AgentTimeline(ctx, s.db, req.GetId(), f)
+	t, err := query.AgentTimeline(ctx, s.rdb, req.GetId(), f)
 	if errors.Is(err, query.ErrNotFound) {
 		return nil, status.Error(codes.NotFound, "no such agent")
 	}

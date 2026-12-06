@@ -16,7 +16,7 @@ import (
 
 // RulesVersion changes whenever the rules do. A process is checked once per
 // version, so a new rule applies to what was already recorded.
-const RulesVersion = 4
+const RulesVersion = 5
 
 // versionBinary matches an agent binary named by its version, like 2.1.305.
 var versionBinary = regexp.MustCompile(`^\d+\.\d+\.\d+$`)
@@ -60,7 +60,7 @@ var rules = []func(prog string, args []string) string{
 		for i := 0; i < len(args); i++ {
 			switch a := args[i]; {
 			case a == "-c" || a == "-C":
-				i++ // takes a value
+				i = valueEnd(args, i+1) // takes a value
 			case strings.HasPrefix(a, "-"):
 			case gitReadOnly[a]:
 				return gitKey(a, args[i+1:])
@@ -70,6 +70,31 @@ var rules = []func(prog string, args []string) string{
 		}
 		return ""
 	},
+	// the agent's own file search: Claude Code runs its bundled ripgrep as its
+	// own binary (named by version) with --no-config first, for its Glob and
+	// Grep tools. The agent's binary has no such flag of its own.
+	func(prog string, args []string) string {
+		if versionBinary.MatchString(prog) && len(args) > 0 && args[0] == "--no-config" {
+			return "file search (ripgrep)"
+		}
+		return ""
+	},
+}
+
+// valueEnd returns the index of the last field of the value that starts at
+// args[i]. Usually that is i itself. Claude Code passes git a shell function as
+// a -c value (`core.alternateRefsCommand=f() { git ...; }; f`), whose spaces
+// split it into several fields; it ends at the field after the closing `};`.
+func valueEnd(args []string, i int) int {
+	if i+1 >= len(args) || !strings.HasSuffix(args[i], "()") || args[i+1] != "{" {
+		return i
+	}
+	for j := i + 1; j+1 < len(args); j++ {
+		if strings.HasSuffix(args[j], "};") {
+			return j + 1
+		}
+	}
+	return i
 }
 
 // gitKey names a git command group: the subcommand, and for `config` and
@@ -87,6 +112,9 @@ func gitKey(sub string, rest []string) string {
 	case "remote":
 		if len(rest) > 0 && (rest[0] == "get-url" || rest[0] == "show") {
 			return "git remote " + rest[0]
+		}
+		if len(rest) == 0 || (len(rest) == 1 && (rest[0] == "-v" || rest[0] == "--verbose")) {
+			return "git remote" // only lists the names
 		}
 		return "" // add/remove/set-url change the repo
 	}
@@ -107,6 +135,33 @@ func Key(command string) (string, bool) {
 		}
 	}
 	return "", false
+}
+
+// Display shortens a background command line for a page. Claude Code starts
+// every git with a long run of `-c name=value` options (about 700 characters)
+// before the subcommand, so a list of them all looks the same when cut to a
+// line. Display drops those options and keeps the subcommand and its
+// arguments, and any `-C <path>` (which repo it ran in is worth seeing); any
+// other command is returned as it is.
+func Display(command string) string {
+	f := strings.Fields(command)
+	if len(f) == 0 || filepath.Base(f[0]) != "git" {
+		return command
+	}
+	args := f[1:]
+	out := []string{"git"}
+	i := 0
+	for i < len(args) && (args[i] == "-c" || args[i] == "-C") {
+		end := valueEnd(args, i+1)
+		if args[i] == "-C" {
+			out = append(out, args[i:end+1]...)
+		}
+		i = end + 1
+	}
+	if i >= len(args) {
+		return command
+	}
+	return strings.Join(append(out, args[i:]...), " ")
 }
 
 // Claude Code's shell snapshot replaces grep and find with its own binary run
@@ -140,7 +195,8 @@ func EffectiveCommand(binary, argvJSON string) string {
 	switch {
 	case strings.HasPrefix(argvJSON, grepFlagsPrefix):
 		i := 4
-		for i < len(a) && strings.HasPrefix(a[i], "--exclude-dir=") {
+		// Claude Code 2.1.330 also injects --encoding=UTF-8 before the excludes
+		for i < len(a) && (strings.HasPrefix(a[i], "--exclude-dir=") || strings.HasPrefix(a[i], "--encoding=")) {
 			i++
 		}
 		return strings.TrimSpace("grep " + strings.Join(a[i:], " "))
@@ -155,5 +211,11 @@ func EffectiveCommand(binary, argvJSON string) string {
 func CommandLine(binary, argvJSON string) string {
 	var a []string
 	_ = json.Unmarshal([]byte(argvJSON), &a)
+	// A script run through its #! line is recorded with its own path first
+	// (/usr/bin/which sqlite3 is ["/usr/bin/which", "sqlite3"]), which nobody
+	// typed: without it the command reads as it was typed.
+	if len(a) > 0 && a[0] == binary {
+		a = a[1:]
+	}
 	return strings.TrimSpace(filepath.Base(binary) + " " + strings.Join(a, " "))
 }

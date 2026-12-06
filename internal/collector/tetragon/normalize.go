@@ -49,6 +49,9 @@ func (n *Normalizer) Handle(ctx context.Context, r *tetragon.GetEventsResponse) 
 	switch ev := r.GetEvent().(type) {
 	case *tetragon.GetEventsResponse_ProcessExec:
 		p := ev.ProcessExec.GetProcess()
+		if err := n.seeAgentParent(ctx, ev.ProcessExec.GetParent()); err != nil {
+			return err
+		}
 		ok, err := n.see(ctx, p)
 		if err != nil || !ok {
 			return err
@@ -74,12 +77,28 @@ func (n *Normalizer) Handle(ctx context.Context, r *tetragon.GetEventsResponse) 
 		}
 		// a process that started before the collector shows up first in its
 		// own events; register it here if it belongs to the tree
+		if err := n.seeAgentParent(ctx, k.GetParent()); err != nil {
+			return err
+		}
 		if ok, err := n.see(ctx, k.GetProcess()); err != nil || !ok {
 			return err
 		}
 		return n.sink.Event(ctx, store.KernelEvent{ExecID: k.GetProcess().GetExecId(), TS: dbtime.Format(at), Type: typ, Path: p1, Path2: p2, Payload: payload})
 	}
 	return nil
+}
+
+// seeAgentParent registers the parent named in an event when it is an agent
+// binary we have not seen. An agent that was already running when sentientd
+// started (or restarted) never shows its own exec, and its children would
+// otherwise be dropped for want of a kept parent: the whole session would go
+// unrecorded. Tetragon puts the parent, with its binary, in each event.
+func (n *Normalizer) seeAgentParent(ctx context.Context, parent *tetragon.Process) error {
+	if parent == nil || !n.isAgent(parent.GetBinary()) {
+		return nil
+	}
+	_, err := n.see(ctx, parent)
+	return err
 }
 
 // see decides whether a process belongs to the agent tree and, the first

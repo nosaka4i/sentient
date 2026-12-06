@@ -28,14 +28,17 @@ type promptPage struct {
 	Tiles                    []tile
 	Evidence                 evidenceView
 	Actions                  int64
-	Files                    []fileView
+	FileSum                  fileSummary
+	Files                    []fileView // changed files, with their diffs
+	Reads                    []readView // files only read
+	FilesTotal               int        // the rows of both
 	FilesAdded, FilesRemoved int64
+	Network                  []netView
 	Steps                    []stepView
 	StepCount                int
 	TraceMore                int // steps not shown
 	Reply                    []template.HTML
 	ReplyTime                string
-	ReplyLong                bool
 }
 
 type promptHead struct {
@@ -43,17 +46,44 @@ type promptHead struct {
 	Pasted       int
 	Full         string // the whole prompt, shown when it's more than the line
 	ISO, Date    string
-	End          string // clock time of the last activity
 	Agent, Repo  string
 	SessionHref  string
 	SessionShort string
-	Duration     string
+	Duration     string // time the agent says it worked, when it says
+	Invoked      string // "Started <date time>", when it does not
 	Actions      int64
 	Running      bool
 }
 
 type diffView struct {
 	Class, Prefix, Text string
+}
+
+// fileSummary is the line over Files changed: what the one file tile counts,
+// split by kind. Kinds with none are left out.
+type fileSummary struct {
+	Lead    string // "18 files touched:"
+	Parts   []fileSumPart
+	Outside int64
+}
+
+type fileSumPart struct {
+	N    int64
+	Word string // read, created, edited, deleted
+}
+
+// readView is a file the agent only read: a path, no diff.
+type readView struct {
+	Path    string
+	N       int // times it was read
+	Outside bool
+}
+
+// netView is one row of the Network section.
+type netView struct {
+	Host  string
+	Step  string // "step 15"
+	Clock string // +m:ss since the prompt started
 }
 
 type fileView struct {
@@ -76,11 +106,9 @@ type stepView struct {
 	Note     string
 	Failed   bool
 	Flagged  bool // an alert is about this step
-	Unrep    bool // the kernel saw it, the agent's log does not have it
 	Call     bool // a Bash call header: Path holds the whole command line
 	CallNote string
 	Children []stepView
-	Prompt   bool
 	// Group: every run of one background command, as one row.
 	Group    bool
 	Runs     []runView
@@ -90,7 +118,7 @@ type stepView struct {
 	// the pause was, how many actions are in it and what kind.
 	Pause     bool
 	PauseWhen string // "Oct 7 14:47:05 – 14:47:25 (20s)"; empty when the gap is not known
-	PauseNote string // "2 actions here are in the agent's log but were not compared with the kernel"
+	PauseNote string // "2 actions in this gap"
 	PauseKind string // "62 commands · 31 file reads · 7 edits · steps 41–140"
 	PauseOpen bool   // short pauses start open; a long one is collapsed
 	PauseAt   string // +m:ss of its first action
@@ -104,21 +132,11 @@ type runView struct {
 	T, Path string
 }
 
-// evidenceView is the agent log / kernel log tiles above the trace. A count
-// of what the kernel saw means nothing when it was not recording, so then only
-// the agent log is shown.
+// evidenceView is what the prompt page still says about the background: the
+// commands the agent ran while the prompt did, and the agent's timeline for
+// the prompt's window. The agent-log and kernel-log counts are computed but not
+// shown: one account of what happened is clearer than two counts of it.
 type evidenceView struct {
-	Watched                bool
-	AgentLog, KernelLog    int64
-	Unverified, Unreported int64
-	// the rest of the agent log, so it adds up: confirmed + unverified +
-	// not checked (file tools, web) + pending (a running prompt)
-	NotChecked, Pending int64
-	// logged while nobody was recording the kernel (a gap): no record to compare
-	// with, so neither confirmed nor unverified
-	NotCompared int64
-	// Background commands the agent ran while the prompt did, and the agent's
-	// timeline for the prompt's window.
 	Background     int64
 	BackgroundHref string
 }
@@ -149,12 +167,18 @@ func newPromptPage(d *query.PromptDetail, now time.Time, home string) promptPage
 	head := promptHead{
 		Line: line, Pasted: pr.Pasted, ISO: pr.ISO, Date: pr.Date,
 		Agent: pr.Agent, Repo: pr.Repo, SessionHref: pr.SessionHref, SessionShort: pr.SessionShort,
-		Duration: pr.Duration, Actions: d.Prompt.Actions, Running: d.Prompt.Running,
+		Actions: d.Prompt.Actions, Running: d.Prompt.Running,
 	}
-	if d.Prompt.Duration > 0 {
-		head.End = d.Prompt.Started.Add(d.Prompt.Duration).In(now.Location()).Format("15:04")
+	// The time the agent says it worked; without it, when the prompt was
+	// invoked (start to last record would count every wait for the person).
+	if d.Prompt.Active > 0 {
+		head.Duration = pr.Duration
+	} else {
+		head.Invoked = "Started " + d.Prompt.Started.In(now.Location()).Format("Jan 2, 2006 15:04:05")
 	}
-	if strings.TrimSpace(d.Prompt.Text) != line {
+	// the whole prompt is offered only when there is more than the one line
+	// the heading shows: a multi-line prompt, a paste included
+	if strings.Contains(strings.TrimSpace(d.Prompt.Text), "\n") {
 		head.Full = d.Prompt.Text
 	}
 
@@ -170,11 +194,7 @@ func newPromptPage(d *query.PromptDetail, now time.Time, home string) promptPage
 		}
 	}
 
-	p.Evidence = evidenceView{
-		Watched: d.Counts.Watched, AgentLog: d.Counts.AgentLog, KernelLog: d.Counts.KernelLog,
-		Unverified: d.Counts.Unverified, Unreported: d.Counts.Unreported, Background: d.Counts.Background,
-		NotChecked: d.Counts.NotChecked, Pending: d.Counts.Pending, NotCompared: d.Counts.NotCompared,
-	}
+	p.Evidence = evidenceView{Background: d.Counts.Background}
 	if d.Counts.Background > 0 && d.Counts.AgentID != "" {
 		end := now
 		if !d.Prompt.Running {
@@ -184,34 +204,122 @@ func newPromptPage(d *query.PromptDetail, now time.Time, home string) promptPage
 		v := url.Values{"view": {"timeline"}, "from": {d.Prompt.Started.UTC().Format(time.RFC3339)}, "to": {end.UTC().Format(time.RFC3339)}}
 		p.Evidence.BackgroundHref = "/agent/" + url.PathEscape(d.Counts.AgentID) + "?" + v.Encode()
 	}
-	p.Tiles = tiles(d.Activity)
-	for i := range p.Tiles {
-		p.Tiles[i].Href = "#trace"
-		if t := p.Tiles[i]; t.Resource == "file" && (t.Action == "create" || t.Action == "update" || t.Action == "delete") {
-			p.Tiles[i].Href = "#files" // the changes are in the files drawer
-		}
-		if p.Tiles[i].SubHref != "" {
-			p.Tiles[i].SubHref = "#trace"
-		}
-		p.Tiles[i].Zero = p.Tiles[i].Count == 0
-	}
-
 	for i, f := range d.Files {
 		p.Files = append(p.Files, newFileView(f, i == 0, d.RepoRoot, home, now))
 		p.FilesAdded += f.Added
 		p.FilesRemoved += f.Removed
+	}
+	p.Reads = readOnlyFiles(d.Steps, d.Files, d.RepoRoot, home)
+	p.FilesTotal = len(p.Files) + len(p.Reads)
+	p.Tiles, p.FileSum = promptTiles(d.Activity, p.FilesTotal > 0)
+	for _, s := range d.Steps {
+		if s.Resource == "network" {
+			p.Network = append(p.Network, netView{Host: s.Path, Step: "step " + strconv.FormatInt(s.N, 10), Clock: offsetLabel(s.Offset)})
+		}
 	}
 	p.Steps, p.StepCount, p.TraceMore = buildTrace(d.Steps)
 	labelPauses(p.Steps, d.Gaps, d.Prompt.Started, now)
 
 	if strings.TrimSpace(d.Reply) != "" {
 		p.Reply = replyParagraphs(d.Reply)
-		p.ReplyLong = len(d.Reply) > 240 || strings.Contains(d.Reply, "\n")
 		if !d.ReplyAt.IsZero() {
 			p.ReplyTime = d.ReplyAt.In(now.Location()).Format("15:04")
 		}
 	}
 	return p
+}
+
+// readOnlyFiles lists the files the agent read and did not change, one row
+// each in the order first read, with how many times. Changed files are listed
+// with their diffs, so they are left out here.
+func readOnlyFiles(steps []query.Step, changed []query.FileChange, repoRoot, home string) []readView {
+	skip := map[string]bool{}
+	for _, f := range changed {
+		skip[f.Path] = true
+	}
+	var out []readView
+	at := map[string]int{}
+	for _, s := range steps {
+		if s.Resource != "file" || s.Action != "read" || s.Path == "" || skip[s.Path] {
+			continue
+		}
+		if i, ok := at[s.Path]; ok {
+			out[i].N++
+			continue
+		}
+		at[s.Path] = len(out)
+		shown := DisplayPath(s.Path, repoRoot, home)
+		out = append(out, readView{
+			Path: shown, N: 1,
+			Outside: repoRoot != "" && DisplayPath(s.Path, repoRoot, "") == s.Path,
+		})
+	}
+	return out
+}
+
+// promptTiles builds the prompt page's tiles from the summary rows. The
+// prompt row is left out (a prompt page is about one prompt), and the four file
+// rows are one tile, "file / accessed", whose breakdown is the line over Files
+// changed. Every tile shows, with its number dimmed at zero, so the grid is the
+// same on every prompt.
+func promptTiles(rows []query.ActivityRow, hasFilesSection bool) ([]tile, fileSummary) {
+	var out []tile
+	var sum fileSummary
+	var files int64
+	fileAt := -1
+	counts := map[string]int64{}
+	for _, t := range tiles(rows) {
+		switch {
+		case t.Resource == "prompt":
+			continue
+		case t.Resource == "file":
+			files += t.Count
+			counts[t.Action] = t.Count
+			if fileAt < 0 {
+				fileAt = len(out)
+				out = append(out, tile{Resource: "file", Action: "accessed", SumClass: "sum", Sum: nbsp})
+			}
+			continue
+		}
+		t.Href = "#trace"
+		if t.Resource == "network" {
+			t.Wide = false
+			t.Sum = nbsp
+			t.SumClass = "sum"
+			if t.Count > 0 {
+				t.Href = "#network"
+			}
+		}
+		if t.SubHref != "" {
+			t.SubHref = "#trace"
+		}
+		t.Zero = t.Count == 0
+		out = append(out, t)
+	}
+	if fileAt >= 0 {
+		out[fileAt].Count = files
+		out[fileAt].Zero = files == 0
+		out[fileAt].Href = "#trace"
+		if hasFilesSection {
+			out[fileAt].Href = "#files"
+		}
+	}
+	for _, r := range rows {
+		if r.Resource == "file" && r.Action == "read" {
+			sum.Outside = r.Outside
+		}
+	}
+	if files == 1 {
+		sum.Lead = "1 file access:"
+	} else {
+		sum.Lead = fmt.Sprintf("%d file accesses:", files)
+	}
+	for _, k := range []struct{ action, word string }{{"read", "read"}, {"create", "created"}, {"update", "edited"}, {"delete", "deleted"}} {
+		if n := counts[k.action]; n > 0 {
+			sum.Parts = append(sum.Parts, fileSumPart{N: n, Word: k.word})
+		}
+	}
+	return out, sum
 }
 
 // DisplayPath shows a path repo-relative when it's inside the repo, ~/…
@@ -353,11 +461,7 @@ func pauseBand(steps []query.Step) stepView {
 	} else {
 		kinds = append(kinds, fmt.Sprintf("step %d", steps[0].N))
 	}
-	if len(steps) == 1 {
-		b.PauseNote = "1 action here is in the agent's log but was not compared with the kernel"
-	} else {
-		b.PauseNote = fmt.Sprintf("%d actions here are in the agent's log but were not compared with the kernel", len(steps))
-	}
+	b.PauseNote = plural(int64(len(steps)), "action") + " in this gap"
 	b.PauseKind = strings.Join(kinds, " · ")
 	return b
 }
@@ -391,18 +495,10 @@ func labelPauses(rows []stepView, gaps []query.GapInfo, started, now time.Time) 
 func newStepView(s query.Step, top bool) stepView {
 	v := stepView{
 		N: strconv.FormatInt(s.N, 10), Res: s.Resource, Act: s.Action, Path: s.Path, Failed: s.Failed,
-		Prompt: s.Resource == "prompt", Flagged: s.Alert, Unrep: s.Unreported,
+		Flagged: s.Alert,
 	}
 	if top {
 		v.T = offsetLabel(s.Offset)
-	}
-	switch {
-	case s.Builtin:
-		v.Note = "shell builtin, never execs"
-	case s.Unverified:
-		v.Note = "not seen by the kernel"
-	case s.Unreported:
-		v.Note = "agent did not log"
 	}
 	return v
 }

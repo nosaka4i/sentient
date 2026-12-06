@@ -135,6 +135,19 @@ VALUES (?, COALESCE((SELECT MAX(seq) FROM prompts WHERE session_id = ?), 0) + 1,
 	return res.LastInsertId()
 }
 
+// AddActive credits the prompt running at ts with ms of working time the
+// agent reported. A record before any prompt credits nothing.
+func (t *Tx) AddActive(ctx context.Context, sessionID int64, ts string, ms int64) error {
+	_, err := t.tx.ExecContext(ctx, `
+UPDATE prompts SET active_ms = COALESCE(active_ms, 0) + ?
+WHERE id = (SELECT id FROM prompts WHERE session_id = ? AND started_at <= ? ORDER BY started_at DESC, seq DESC LIMIT 1)`,
+		ms, sessionID, ts)
+	if err != nil {
+		return fmt.Errorf("add active time: %w", err)
+	}
+	return nil
+}
+
 // PromptAt returns the prompt running in the session at ts (0 if none).
 func (t *Tx) PromptAt(ctx context.Context, sessionID int64, ts string) (int64, error) {
 	var id int64

@@ -85,6 +85,9 @@ func New(st *store.Store, cfg Config) *Ingester {
 func (in *Ingester) Run(ctx context.Context) error {
 	t := time.NewTicker(in.cfg.PollInterval)
 	defer t.Stop()
+	if err := in.backfillActive(ctx); err != nil && ctx.Err() == nil {
+		in.log.Error("could not work out the time spent on earlier prompts", "err", err)
+	}
 	first := true
 	for {
 		if in.cfg.Paused == nil || !in.cfg.Paused() {
@@ -381,6 +384,10 @@ func (in *Ingester) ingestLine(ctx context.Context, tx *store.Tx, path, fallback
 		return in.ingestUser(ctx, tx, &rec, sessionID, ts)
 	case "assistant":
 		return in.ingestAssistant(ctx, tx, &rec, sessionID, ts, rawID)
+	case "system":
+		if ms, ok := rec.turnMillis(); ok {
+			return tx.AddActive(ctx, sessionID, ts, ms)
+		}
 	}
 	return nil
 }

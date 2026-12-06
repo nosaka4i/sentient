@@ -25,11 +25,11 @@ func TestPromptDetailRoundTrip(t *testing.T) {
 	if d.Prompt.Text != "hi" || d.Prompt.Agent != "claude" || d.Prompt.Repo != "w" || d.Prompt.SessionID != "s" {
 		t.Errorf("prompt = %+v", d.Prompt)
 	}
-	if len(d.Activity) != len(query.StatusRows) || d.Activity[0].Resource != "prompt" || d.Activity[0].Count != 1 {
+	if len(d.Activity) != len(query.StatusRows) || d.Activity[0].Resource != "prompt" || d.Activity[0].Count != 0 {
 		t.Errorf("activity = %+v", d.Activity)
 	}
-	if len(d.Steps) != 1 || d.Steps[0].Resource != "prompt" {
-		t.Errorf("steps = %+v (the prompt itself is step 1)", d.Steps)
+	if len(d.Steps) != 0 {
+		t.Errorf("steps = %+v (the prompt is not a trace step)", d.Steps)
 	}
 	if d.HistoryBegins.IsZero() {
 		t.Error("HistoryBegins not carried")

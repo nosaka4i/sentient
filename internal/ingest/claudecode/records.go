@@ -48,6 +48,18 @@ type record struct {
 	Origin        *origin         `json:"origin"`
 	Message       *message        `json:"message"`
 	ToolUseResult json.RawMessage `json:"toolUseResult"`
+	Subtype       string          `json:"subtype"`    // system records: turn_duration, ...
+	DurationMs    int64           `json:"durationMs"` // turn_duration: time the agent spent on the turn
+}
+
+// turnMillis is the working time a record reports: a system turn_duration
+// record says how long the agent worked on a turn, not counting the wait for
+// the person before it.
+func (r *record) turnMillis() (int64, bool) {
+	if r.Type != "system" || r.Subtype != "turn_duration" || r.DurationMs <= 0 {
+		return 0, false
+	}
+	return r.DurationMs, true
 }
 
 type origin struct {

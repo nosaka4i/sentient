@@ -133,14 +133,14 @@ func TestPromptEvidenceCounts(t *testing.T) {
 	if unreported != 1 || unverified != 2 {
 		t.Errorf("unreported %d, unverified %d", unreported, unverified)
 	}
-	// the prompt, then make curl cd read the web actions and id: background commands are no steps
-	if last != 9 || len(d.Steps) != 9 {
-		t.Errorf("steps = %d, last number %d, want 6", len(d.Steps), last)
+	// make curl cd read the web actions and id: the prompt and background commands are no steps
+	if last != 8 || len(d.Steps) != 8 {
+		t.Errorf("steps = %d, last number %d, want 8", len(d.Steps), last)
 	}
-	// kernel-only actions are not part of the activity tiles
+	// the tiles count what the trace shows, the kernel-only command too
 	for _, r := range d.Activity {
-		if r.Resource == "command" && r.Count != 3 {
-			t.Errorf("command tile = %d, want 3 (the logged commands)", r.Count)
+		if r.Resource == "command" && r.Count != 4 {
+			t.Errorf("command tile = %d, want 4 (the 3 logged commands and the unreported one)", r.Count)
 		}
 	}
 }

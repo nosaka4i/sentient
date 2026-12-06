@@ -3401,17 +3401,19 @@ func (x *ActivityRow) GetHosts() string {
 }
 
 type Prompt struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Id            int64                  `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
-	Text          string                 `protobuf:"bytes,2,opt,name=text,proto3" json:"text,omitempty"`
-	Started       *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=started,proto3" json:"started,omitempty"`
-	Duration      *durationpb.Duration   `protobuf:"bytes,4,opt,name=duration,proto3" json:"duration,omitempty"`
-	Running       bool                   `protobuf:"varint,5,opt,name=running,proto3" json:"running,omitempty"`
-	Agent         string                 `protobuf:"bytes,6,opt,name=agent,proto3" json:"agent,omitempty"`
-	Repo          string                 `protobuf:"bytes,7,opt,name=repo,proto3" json:"repo,omitempty"`
-	SessionId     string                 `protobuf:"bytes,8,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
-	Actions       int64                  `protobuf:"varint,9,opt,name=actions,proto3" json:"actions,omitempty"`
-	Flags         int64                  `protobuf:"varint,10,opt,name=flags,proto3" json:"flags,omitempty"`
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	Id        int64                  `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
+	Text      string                 `protobuf:"bytes,2,opt,name=text,proto3" json:"text,omitempty"`
+	Started   *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=started,proto3" json:"started,omitempty"`
+	Duration  *durationpb.Duration   `protobuf:"bytes,4,opt,name=duration,proto3" json:"duration,omitempty"`
+	Running   bool                   `protobuf:"varint,5,opt,name=running,proto3" json:"running,omitempty"`
+	Agent     string                 `protobuf:"bytes,6,opt,name=agent,proto3" json:"agent,omitempty"`
+	Repo      string                 `protobuf:"bytes,7,opt,name=repo,proto3" json:"repo,omitempty"`
+	SessionId string                 `protobuf:"bytes,8,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
+	Actions   int64                  `protobuf:"varint,9,opt,name=actions,proto3" json:"actions,omitempty"`
+	Flags     int64                  `protobuf:"varint,10,opt,name=flags,proto3" json:"flags,omitempty"`
+	// Time the agent says it spent working; unset when it does not say.
+	Active        *durationpb.Duration `protobuf:"bytes,11,opt,name=active,proto3" json:"active,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3514,6 +3516,13 @@ func (x *Prompt) GetFlags() int64 {
 		return x.Flags
 	}
 	return 0
+}
+
+func (x *Prompt) GetActive() *durationpb.Duration {
+	if x != nil {
+		return x.Active
+	}
+	return nil
 }
 
 type StatusResponse struct {
@@ -5107,7 +5116,7 @@ const file_sentient_proto_rawDesc = "" +
 	"\aremoved\x18\b \x01(\x03R\aremoved\x12\x16\n" +
 	"\x06failed\x18\t \x01(\x03R\x06failed\x12\x14\n" +
 	"\x05hosts\x18\n" +
-	" \x01(\tR\x05hosts\"\xac\x02\n" +
+	" \x01(\tR\x05hosts\"\xdf\x02\n" +
 	"\x06Prompt\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x12\x12\n" +
 	"\x04text\x18\x02 \x01(\tR\x04text\x124\n" +
@@ -5120,7 +5129,8 @@ const file_sentient_proto_rawDesc = "" +
 	"session_id\x18\b \x01(\tR\tsessionId\x12\x18\n" +
 	"\aactions\x18\t \x01(\x03R\aactions\x12\x14\n" +
 	"\x05flags\x18\n" +
-	" \x01(\x03R\x05flags\"\xad\x02\n" +
+	" \x01(\x03R\x05flags\x121\n" +
+	"\x06active\x18\v \x01(\v2\x19.google.protobuf.DurationR\x06active\"\xad\x02\n" +
 	"\x0eStatusResponse\x12A\n" +
 	"\x0ehistory_begins\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\rhistoryBegins\x124\n" +
 	"\bactivity\x18\x02 \x03(\v2\x18.sentient.v1.ActivityRowR\bactivity\x12'\n" +
@@ -5289,61 +5299,62 @@ var file_sentient_proto_depIdxs = []int32{
 	55,  // 69: sentient.v1.StatusRequest.to:type_name -> google.protobuf.Timestamp
 	55,  // 70: sentient.v1.Prompt.started:type_name -> google.protobuf.Timestamp
 	56,  // 71: sentient.v1.Prompt.duration:type_name -> google.protobuf.Duration
-	55,  // 72: sentient.v1.StatusResponse.history_begins:type_name -> google.protobuf.Timestamp
-	41,  // 73: sentient.v1.StatusResponse.activity:type_name -> sentient.v1.ActivityRow
-	42,  // 74: sentient.v1.StatusResponse.prompts:type_name -> sentient.v1.Prompt
-	55,  // 75: sentient.v1.HealthResponse.Daemon.started:type_name -> google.protobuf.Timestamp
-	56,  // 76: sentient.v1.HealthResponse.Daemon.cpu_window:type_name -> google.protobuf.Duration
-	55,  // 77: sentient.v1.HealthResponse.API.since:type_name -> google.protobuf.Timestamp
-	56,  // 78: sentient.v1.HealthResponse.API.p50:type_name -> google.protobuf.Duration
-	56,  // 79: sentient.v1.HealthResponse.API.p95:type_name -> google.protobuf.Duration
-	56,  // 80: sentient.v1.HealthResponse.API.p99:type_name -> google.protobuf.Duration
-	38,  // 81: sentient.v1.HealthResponse.API.errors_by_code:type_name -> sentient.v1.NamedCount
-	38,  // 82: sentient.v1.HealthResponse.API.methods:type_name -> sentient.v1.NamedCount
-	55,  // 83: sentient.v1.HealthResponse.Storage.paused_since:type_name -> google.protobuf.Timestamp
-	55,  // 84: sentient.v1.HealthResponse.IngestAgent.last_record:type_name -> google.protobuf.Timestamp
-	55,  // 85: sentient.v1.HealthResponse.Integrity.checked_at:type_name -> google.protobuf.Timestamp
-	55,  // 86: sentient.v1.HealthResponse.Integrity.full_at:type_name -> google.protobuf.Timestamp
-	56,  // 87: sentient.v1.HealthResponse.Integrity.interval:type_name -> google.protobuf.Duration
-	55,  // 88: sentient.v1.HealthResponse.LiveSession.last_activity:type_name -> google.protobuf.Timestamp
-	55,  // 89: sentient.v1.HealthResponse.Capture.policy_installed:type_name -> google.protobuf.Timestamp
-	55,  // 90: sentient.v1.HealthResponse.Collector.since:type_name -> google.protobuf.Timestamp
-	55,  // 91: sentient.v1.HealthResponse.Collector.last_event:type_name -> google.protobuf.Timestamp
-	55,  // 92: sentient.v1.HealthResponse.Collector.first_event:type_name -> google.protobuf.Timestamp
-	54,  // 93: sentient.v1.HealthResponse.Collector.latest:type_name -> sentient.v1.HealthResponse.Collector.Gap
-	55,  // 94: sentient.v1.HealthResponse.Collector.Gap.from:type_name -> google.protobuf.Timestamp
-	55,  // 95: sentient.v1.HealthResponse.Collector.Gap.to:type_name -> google.protobuf.Timestamp
-	40,  // 96: sentient.v1.Sentient.Status:input_type -> sentient.v1.StatusRequest
-	37,  // 97: sentient.v1.Sentient.Health:input_type -> sentient.v1.HealthRequest
-	21,  // 98: sentient.v1.Sentient.PromptDetail:input_type -> sentient.v1.PromptDetailRequest
-	27,  // 99: sentient.v1.Sentient.ListAgents:input_type -> sentient.v1.ListAgentsRequest
-	29,  // 100: sentient.v1.Sentient.AgentDetail:input_type -> sentient.v1.AgentDetailRequest
-	33,  // 101: sentient.v1.Sentient.AgentTimeline:input_type -> sentient.v1.AgentTimelineRequest
-	16,  // 102: sentient.v1.Sentient.PromptWindow:input_type -> sentient.v1.PromptWindowRequest
-	18,  // 103: sentient.v1.Sentient.SessionDetail:input_type -> sentient.v1.SessionDetailRequest
-	11,  // 104: sentient.v1.Sentient.SessionList:input_type -> sentient.v1.SessionListRequest
-	8,   // 105: sentient.v1.Sentient.ActivityList:input_type -> sentient.v1.ActivityListRequest
-	1,   // 106: sentient.v1.Sentient.AlertList:input_type -> sentient.v1.AlertListRequest
-	3,   // 107: sentient.v1.Sentient.AlertDetail:input_type -> sentient.v1.AlertDetailRequest
-	6,   // 108: sentient.v1.Sentient.ReviewAlert:input_type -> sentient.v1.ReviewAlertRequest
-	43,  // 109: sentient.v1.Sentient.Status:output_type -> sentient.v1.StatusResponse
-	39,  // 110: sentient.v1.Sentient.Health:output_type -> sentient.v1.HealthResponse
-	35,  // 111: sentient.v1.Sentient.PromptDetail:output_type -> sentient.v1.PromptDetailResponse
-	28,  // 112: sentient.v1.Sentient.ListAgents:output_type -> sentient.v1.ListAgentsResponse
-	32,  // 113: sentient.v1.Sentient.AgentDetail:output_type -> sentient.v1.AgentDetailResponse
-	34,  // 114: sentient.v1.Sentient.AgentTimeline:output_type -> sentient.v1.AgentTimelineResponse
-	17,  // 115: sentient.v1.Sentient.PromptWindow:output_type -> sentient.v1.PromptWindowResponse
-	20,  // 116: sentient.v1.Sentient.SessionDetail:output_type -> sentient.v1.SessionDetailResponse
-	13,  // 117: sentient.v1.Sentient.SessionList:output_type -> sentient.v1.SessionListResponse
-	10,  // 118: sentient.v1.Sentient.ActivityList:output_type -> sentient.v1.ActivityListResponse
-	2,   // 119: sentient.v1.Sentient.AlertList:output_type -> sentient.v1.AlertListResponse
-	4,   // 120: sentient.v1.Sentient.AlertDetail:output_type -> sentient.v1.AlertDetailResponse
-	7,   // 121: sentient.v1.Sentient.ReviewAlert:output_type -> sentient.v1.ReviewAlertResponse
-	109, // [109:122] is the sub-list for method output_type
-	96,  // [96:109] is the sub-list for method input_type
-	96,  // [96:96] is the sub-list for extension type_name
-	96,  // [96:96] is the sub-list for extension extendee
-	0,   // [0:96] is the sub-list for field type_name
+	56,  // 72: sentient.v1.Prompt.active:type_name -> google.protobuf.Duration
+	55,  // 73: sentient.v1.StatusResponse.history_begins:type_name -> google.protobuf.Timestamp
+	41,  // 74: sentient.v1.StatusResponse.activity:type_name -> sentient.v1.ActivityRow
+	42,  // 75: sentient.v1.StatusResponse.prompts:type_name -> sentient.v1.Prompt
+	55,  // 76: sentient.v1.HealthResponse.Daemon.started:type_name -> google.protobuf.Timestamp
+	56,  // 77: sentient.v1.HealthResponse.Daemon.cpu_window:type_name -> google.protobuf.Duration
+	55,  // 78: sentient.v1.HealthResponse.API.since:type_name -> google.protobuf.Timestamp
+	56,  // 79: sentient.v1.HealthResponse.API.p50:type_name -> google.protobuf.Duration
+	56,  // 80: sentient.v1.HealthResponse.API.p95:type_name -> google.protobuf.Duration
+	56,  // 81: sentient.v1.HealthResponse.API.p99:type_name -> google.protobuf.Duration
+	38,  // 82: sentient.v1.HealthResponse.API.errors_by_code:type_name -> sentient.v1.NamedCount
+	38,  // 83: sentient.v1.HealthResponse.API.methods:type_name -> sentient.v1.NamedCount
+	55,  // 84: sentient.v1.HealthResponse.Storage.paused_since:type_name -> google.protobuf.Timestamp
+	55,  // 85: sentient.v1.HealthResponse.IngestAgent.last_record:type_name -> google.protobuf.Timestamp
+	55,  // 86: sentient.v1.HealthResponse.Integrity.checked_at:type_name -> google.protobuf.Timestamp
+	55,  // 87: sentient.v1.HealthResponse.Integrity.full_at:type_name -> google.protobuf.Timestamp
+	56,  // 88: sentient.v1.HealthResponse.Integrity.interval:type_name -> google.protobuf.Duration
+	55,  // 89: sentient.v1.HealthResponse.LiveSession.last_activity:type_name -> google.protobuf.Timestamp
+	55,  // 90: sentient.v1.HealthResponse.Capture.policy_installed:type_name -> google.protobuf.Timestamp
+	55,  // 91: sentient.v1.HealthResponse.Collector.since:type_name -> google.protobuf.Timestamp
+	55,  // 92: sentient.v1.HealthResponse.Collector.last_event:type_name -> google.protobuf.Timestamp
+	55,  // 93: sentient.v1.HealthResponse.Collector.first_event:type_name -> google.protobuf.Timestamp
+	54,  // 94: sentient.v1.HealthResponse.Collector.latest:type_name -> sentient.v1.HealthResponse.Collector.Gap
+	55,  // 95: sentient.v1.HealthResponse.Collector.Gap.from:type_name -> google.protobuf.Timestamp
+	55,  // 96: sentient.v1.HealthResponse.Collector.Gap.to:type_name -> google.protobuf.Timestamp
+	40,  // 97: sentient.v1.Sentient.Status:input_type -> sentient.v1.StatusRequest
+	37,  // 98: sentient.v1.Sentient.Health:input_type -> sentient.v1.HealthRequest
+	21,  // 99: sentient.v1.Sentient.PromptDetail:input_type -> sentient.v1.PromptDetailRequest
+	27,  // 100: sentient.v1.Sentient.ListAgents:input_type -> sentient.v1.ListAgentsRequest
+	29,  // 101: sentient.v1.Sentient.AgentDetail:input_type -> sentient.v1.AgentDetailRequest
+	33,  // 102: sentient.v1.Sentient.AgentTimeline:input_type -> sentient.v1.AgentTimelineRequest
+	16,  // 103: sentient.v1.Sentient.PromptWindow:input_type -> sentient.v1.PromptWindowRequest
+	18,  // 104: sentient.v1.Sentient.SessionDetail:input_type -> sentient.v1.SessionDetailRequest
+	11,  // 105: sentient.v1.Sentient.SessionList:input_type -> sentient.v1.SessionListRequest
+	8,   // 106: sentient.v1.Sentient.ActivityList:input_type -> sentient.v1.ActivityListRequest
+	1,   // 107: sentient.v1.Sentient.AlertList:input_type -> sentient.v1.AlertListRequest
+	3,   // 108: sentient.v1.Sentient.AlertDetail:input_type -> sentient.v1.AlertDetailRequest
+	6,   // 109: sentient.v1.Sentient.ReviewAlert:input_type -> sentient.v1.ReviewAlertRequest
+	43,  // 110: sentient.v1.Sentient.Status:output_type -> sentient.v1.StatusResponse
+	39,  // 111: sentient.v1.Sentient.Health:output_type -> sentient.v1.HealthResponse
+	35,  // 112: sentient.v1.Sentient.PromptDetail:output_type -> sentient.v1.PromptDetailResponse
+	28,  // 113: sentient.v1.Sentient.ListAgents:output_type -> sentient.v1.ListAgentsResponse
+	32,  // 114: sentient.v1.Sentient.AgentDetail:output_type -> sentient.v1.AgentDetailResponse
+	34,  // 115: sentient.v1.Sentient.AgentTimeline:output_type -> sentient.v1.AgentTimelineResponse
+	17,  // 116: sentient.v1.Sentient.PromptWindow:output_type -> sentient.v1.PromptWindowResponse
+	20,  // 117: sentient.v1.Sentient.SessionDetail:output_type -> sentient.v1.SessionDetailResponse
+	13,  // 118: sentient.v1.Sentient.SessionList:output_type -> sentient.v1.SessionListResponse
+	10,  // 119: sentient.v1.Sentient.ActivityList:output_type -> sentient.v1.ActivityListResponse
+	2,   // 120: sentient.v1.Sentient.AlertList:output_type -> sentient.v1.AlertListResponse
+	4,   // 121: sentient.v1.Sentient.AlertDetail:output_type -> sentient.v1.AlertDetailResponse
+	7,   // 122: sentient.v1.Sentient.ReviewAlert:output_type -> sentient.v1.ReviewAlertResponse
+	110, // [110:123] is the sub-list for method output_type
+	97,  // [97:110] is the sub-list for method input_type
+	97,  // [97:97] is the sub-list for extension type_name
+	97,  // [97:97] is the sub-list for extension extendee
+	0,   // [0:97] is the sub-list for field type_name
 }
 
 func init() { file_sentient_proto_init() }

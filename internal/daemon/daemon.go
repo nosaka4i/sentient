@@ -256,6 +256,7 @@ func Run(ctx context.Context, cfg Config) error {
 	mon.disk = guard
 	mon.status, mon.queue = kstatus, buffered
 	srv := api.NewServer(st.DB)
+	srv.SetReader(st.Read) // pages never wait for the writer's one connection
 	srv.SetHealth(mon.report)
 	srv.SetLogger(log)
 

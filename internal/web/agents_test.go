@@ -97,7 +97,7 @@ func TestAgentPageByCommand(t *testing.T) {
 		`<li class="bg">`,
 		`<span class="chev">&#9656;</span>git status <span class="note">&middot; 560 times</span>`,
 		`<span class="note">&middot; once</span>`,
-		`<li><span class="t">Oct 7 15:39:00</span>git -c a=b status --porcelain`, // a run's time has its date
+		`<li><span class="t">Oct 7 15:39:00</span>git status --porcelain`, // a run's time has its date, and the leading -c options are cut
 		`Oct 7 13:40–15:39`, // a group's range: the date once, then the end time
 		`&hellip; 559 more`,
 	} {
@@ -147,6 +147,8 @@ func TestAgentPageTimeline(t *testing.T) {
 		`<input type="hidden" name="from" value="2026-10-07T15:00:00Z">`,
 		`<ol class="tl">`,
 		`<mark>config --get</mark>`, // the match is highlighted
+		// the -c options Claude Code puts first are cut from the row and kept as its tooltip
+		`<span class="c" title="git -c core.askPass= config --get remote.origin.url">git <mark>config --get</mark> remote.origin.url</span>`,
 		// every time carries its date: a bare clock time would read as today's tomorrow
 		`<span class="t">Oct 7 15:39:00</span>`,
 		`<span class="t">Oct 6 13:40:00</span>`,

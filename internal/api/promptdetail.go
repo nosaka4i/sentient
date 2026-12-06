@@ -19,7 +19,7 @@ var ErrNotFound = errors.New("not found")
 
 // PromptDetail implements sentientpb.SentientServer.
 func (s *Server) PromptDetail(ctx context.Context, req *sentientpb.PromptDetailRequest) (*sentientpb.PromptDetailResponse, error) {
-	d, err := query.GetPromptDetail(ctx, s.db, req.GetId(), time.Now())
+	d, err := query.GetPromptDetail(ctx, s.rdb, req.GetId(), time.Now())
 	if errors.Is(err, query.ErrNotFound) {
 		return nil, status.Error(codes.NotFound, "no such prompt")
 	}

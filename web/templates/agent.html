@@ -30,7 +30,7 @@
 {{- if .Rows}}
     <ol class="tl">
 {{- range .Rows}}
-      <li><span class="t">{{.T}}</span><span class="c">{{.Pre}}{{if .Match}}<mark>{{.Match}}</mark>{{end}}{{.Post}}</span></li>
+      <li><span class="t">{{.T}}</span><span class="c"{{if ne .Full (print .Pre .Match .Post)}} title="{{.Full}}"{{end}}>{{.Pre}}{{if .Match}}<mark>{{.Match}}</mark>{{end}}{{.Post}}</span></li>
 {{- end}}
     </ol>
     <div class="pager">

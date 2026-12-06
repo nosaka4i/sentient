@@ -18,7 +18,8 @@ type PromptRow struct {
 	ID        int64
 	Text      string // full prompt text
 	Started   time.Time
-	Duration  time.Duration // start to the session's last activity within the prompt
+	Duration  time.Duration // start to the session's last activity within the prompt: includes every wait for the person
+	Active    time.Duration // time the agent says it spent working; 0 when it does not say
 	Running   bool
 	Agent     string
 	Repo      string // repo (or cwd) basename
@@ -114,10 +115,12 @@ func finishPrompt(ctx context.Context, db *sql.DB, p *PromptRow, start string, e
 		return err
 	}
 	var last sql.NullString
-	if err := db.QueryRowContext(ctx, `SELECT p.last_activity_at, p.action_count, `+openFlags+` FROM prompts p WHERE p.id = ?`, p.ID).
-		Scan(&last, &p.Actions, &p.Flags); err != nil {
+	var active sql.NullInt64
+	if err := db.QueryRowContext(ctx, `SELECT p.last_activity_at, p.action_count, `+openFlags+`, p.active_ms FROM prompts p WHERE p.id = ?`, p.ID).
+		Scan(&last, &p.Actions, &p.Flags, &active); err != nil {
 		return fmt.Errorf("prompt counts: %w", err)
 	}
+	p.Active = activeFor(active)
 	if last.Valid {
 		lt, err := dbtime.Parse(last.String)
 		if err != nil {
@@ -165,6 +168,14 @@ func Ellipsis(s string, n int) string {
 	}
 	r := []rune(s)
 	return strings.TrimRight(string(r[:n-1]), " ") + "…"
+}
+
+// activeFor turns the stored milliseconds of working time into a duration.
+func activeFor(ms sql.NullInt64) time.Duration {
+	if !ms.Valid || ms.Int64 <= 0 {
+		return 0
+	}
+	return time.Duration(ms.Int64) * time.Millisecond
 }
 
 // ShortDuration formats a prompt's duration: `<1m`, `12m`, `1h 5m`.

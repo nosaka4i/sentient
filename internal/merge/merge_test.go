@@ -273,6 +273,58 @@ func TestAPartWithNoExecStaysLogOnly(t *testing.T) {
 	}
 }
 
+func TestALineThatRunsManyTimesClaimsItsRepeats(t *testing.T) {
+	f := newFixture(t)
+	// one line in a loop: the log has it once, the kernel sees a process per run
+	f.call("t1", `for f in a b c; do jq .x $f; done`, []string{`jq .x $f`}, 10)
+	f.wrapper("sh1", `for f in a b c; do jq .x $f; done`, 11)
+	f.proc("j1", "sh1", "/usr/bin/jq", []string{".x", "a"}, 12)
+	f.proc("j2", "sh1", "/usr/bin/jq", []string{".x", "b"}, 13)
+	f.proc("j3", "sh1", "/usr/bin/jq", []string{".x", "c"}, 14)
+	f.proc("aw", "sh1", "/usr/bin/awk", []string{"1"}, 15) // nothing the agent logged
+	f.seen(30)
+
+	f.merge()
+	if ev, x, _ := f.action(`jq .x $f`); ev != "both" || x != "j1" {
+		t.Errorf("the logged line = %q %q, want both j1", ev, x)
+	}
+	if n := f.count(`SELECT COUNT(*) FROM part_runs WHERE exec_id IN ('j2','j3')`); n != 2 {
+		t.Errorf("%d repeats recorded, want 2", n)
+	}
+	// the repeats are not unreported commands; the awk nobody logged still is
+	if n := f.count(`SELECT COUNT(*) FROM actions WHERE evidence = 'kernel'`); n != 1 {
+		t.Errorf("%d kernel-only actions, want 1 (the awk)", n)
+	}
+	if _, _, ok := f.action("awk 1"); !ok {
+		t.Error("the unlogged awk is not shown")
+	}
+	// a later pass changes nothing
+	f.merge()
+	if n := f.count(`SELECT COUNT(*) FROM part_runs`); n != 2 {
+		t.Errorf("%d repeats after a second pass, want 2", n)
+	}
+	if n := f.count(`SELECT COUNT(*) FROM actions WHERE evidence = 'kernel'`); n != 1 {
+		t.Errorf("%d kernel-only actions after a second pass, want 1", n)
+	}
+}
+
+func TestARepeatThatWasAlreadyUnreportedIsExplainedLater(t *testing.T) {
+	f := newFixture(t)
+	f.call("t1", `jq .x a; jq .x b`, []string{`jq .x a`, `jq .x b`}, 10)
+	f.wrapper("sh1", `jq .x a; jq .x b`, 11)
+	f.proc("j1", "sh1", "/usr/bin/jq", []string{".x", "a"}, 12)
+	f.proc("j2", "sh1", "/usr/bin/jq", []string{".x", "b"}, 13)
+	f.proc("j3", "sh1", "/usr/bin/jq", []string{".x", "a"}, 14) // runs a again
+	f.seen(30)
+	f.merge()
+	if n := f.count(`SELECT COUNT(*) FROM part_runs WHERE exec_id = 'j3'`); n != 1 {
+		t.Errorf("the repeat of line a was not recorded (%d)", n)
+	}
+	if n := f.count(`SELECT COUNT(*) FROM actions WHERE evidence = 'kernel'`); n != 0 {
+		t.Errorf("%d kernel-only actions, want none", n)
+	}
+}
+
 func TestUnexplainedCommandsOfTheAgentAreKernelActions(t *testing.T) {
 	f := newFixture(t)
 	f.proc("id", "root", "/usr/bin/id", []string{"-u"}, 10)

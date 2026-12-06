@@ -141,6 +141,39 @@ func TestTheShellsGrepAndFindRunAsTheAgentsBinary(t *testing.T) {
 	}
 }
 
+// Claude Code adds and drops the flags it puts in front of the shell's grep and
+// find between versions (2.1.330 added --encoding=UTF-8, which left two greps
+// unreported). The logged command is the END of the arguments, so any flags in
+// front still pair.
+func TestInjectedFlagsThatNoVersionHasUsedStillPair(t *testing.T) {
+	f := newFixture(t)
+	f.call("t1", `grep -n foo a.go | head`, []string{"grep -n foo a.go", "head"}, 10)
+	f.call("t2", `find . -name x`, []string{"find . -name x"}, 20)
+	f.shell("sh1", 900, `grep -n foo a.go | head`, 11_000)
+	f.spawn("fork", "sh1", 901, "/bin/bash", []string{"-c", "same"}, 11_010)
+	f.spawn("hd", "sh1", 901, "/usr/bin/head", nil, 11_011)
+	f.shell("sh2", 910, `find . -name x`, 21_000)
+	f.spawn("ug", "", 902, claudeBin, []string{"--made-up", "--encoding=UTF-8", "-Z", "yes", "-n", "foo", "a.go"}, 11_020)
+	f.spawn("bfs", "", 911, claudeBin, []string{"--another-new-flag=1", ".", "-name", "x"}, 21_020)
+	f.tx(func(tx *store.Tx) error {
+		if _, err := tx.ExitProcess(f.ctx, "sh1", atMs(11_100), 0); err != nil {
+			return err
+		}
+		_, err := tx.ExitProcess(f.ctx, "sh2", atMs(21_100), 0)
+		return err
+	})
+	f.seen(60)
+	f.merge()
+	for text, exec := range map[string]string{"grep -n foo a.go": "ug", "head": "hd", "find . -name x": "bfs"} {
+		if ev, x, ok := f.action(text); !ok || ev != "both" || x != exec {
+			t.Errorf("%q = %q %q %v, want both %s", text, ev, x, ok, exec)
+		}
+	}
+	if n := f.count(`SELECT COUNT(*) FROM actions WHERE evidence = 'kernel'`); n != 0 {
+		t.Errorf("%d kernel actions", n)
+	}
+}
+
 func TestAGrepOutsideTheShellsLifetimeOrDirectoryIsNotItsOwn(t *testing.T) {
 	f := newFixture(t)
 	f.call("t1", `grep -n foo a.go`, []string{"grep -n foo a.go"}, 10)

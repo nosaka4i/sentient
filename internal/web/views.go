@@ -90,9 +90,14 @@ const promptWidth = 60
 
 func newPromptView(p query.PromptRow, now time.Time) promptView {
 	pasted, line := query.PromptLine(p.Text)
-	dur := query.ShortDuration(p.Duration)
-	if p.Running {
-		dur += "+"
+	// The time the agent says it worked; a prompt it did not report on shows a
+	// dash, since the start (the date column) is all that is known.
+	dur := "–"
+	if p.Active > 0 {
+		dur = query.ShortDuration(p.Active)
+		if p.Running {
+			dur += "+"
+		}
 	}
 	return promptView{
 		Href:         "/prompt/" + strconv.FormatInt(p.ID, 10),

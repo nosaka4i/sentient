@@ -196,9 +196,11 @@ func TestToolRunsFitInsideAShell(t *testing.T) {
 	if _, err := tx.ExitProcess(ctx, "sh", "2026-10-17T09:20:05.000000000Z", 0); err != nil {
 		t.Fatal(err)
 	}
+	// every run of the agent's binary inside the shell's lifetime and directory is
+	// offered, whatever its flags: the merge decides by the end of the arguments
 	runs, err := tx.ToolRuns(ctx, "sh")
-	if err != nil || len(runs) != 1 || runs[0].ExecID != "ug" {
-		t.Fatalf("ToolRuns = %+v, %v; want only the grep inside the shell's lifetime and directory", runs, err)
+	if err != nil || len(runs) != 2 || runs[0].ExecID != "plain" || runs[1].ExecID != "ug" {
+		t.Fatalf("ToolRuns = %+v, %v; want the two runs inside the shell's lifetime and directory", runs, err)
 	}
 	// one already explained by an action (not a kernel-only one) is not offered
 	if err := tx.AddAction(ctx, Action{SessionID: 1, TS: "2026-10-17T09:20:01.000000000Z", Resource: "command", Action: "execute", Path: "grep", Evidence: "log", ToolUseID: "c9"}); err != nil {
@@ -211,7 +213,7 @@ func TestToolRunsFitInsideAShell(t *testing.T) {
 	if err := tx.LinkPart(ctx, logged, "ug"); err != nil {
 		t.Fatal(err)
 	}
-	if runs, _ := tx.ToolRuns(ctx, "sh"); len(runs) != 0 {
+	if runs, _ := tx.ToolRuns(ctx, "sh"); len(runs) != 1 || runs[0].ExecID != "plain" {
 		t.Errorf("a claimed run is offered again: %+v", runs)
 	}
 	tx.tx.ExecContext(ctx, `DROP TABLE processes`)
