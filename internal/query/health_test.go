@@ -8,6 +8,24 @@ import (
 	"github.com/nosaka4i/sentient/internal/store"
 )
 
+// TableBytes counts a table's pages and those of its indexes, whole pages, and
+// says 0 for a name the database does not have.
+func TestTableBytesCountsTheTableAndItsIndexes(t *testing.T) {
+	ctx := context.Background()
+	st, _ := evidenceFixture(t, true) // has a kernel event and agent log records
+	k, err := TableBytes(ctx, st.DB, "kernel_events")
+	if err != nil || k == 0 || k%4096 != 0 {
+		t.Errorf("kernel_events = %d, %v: want whole pages", k, err)
+	}
+	l, err := TableBytes(ctx, st.DB, "raw_log_records")
+	if err != nil || l == 0 {
+		t.Errorf("raw_log_records = %d, %v", l, err)
+	}
+	if n, err := TableBytes(ctx, st.DB, "no_such_table"); err != nil || n != 0 {
+		t.Errorf("unknown table = %d, %v: want 0", n, err)
+	}
+}
+
 func TestHealthQueries(t *testing.T) {
 	ctx := context.Background()
 	st, err := store.Open(ctx, t.TempDir())

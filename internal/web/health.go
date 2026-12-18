@@ -166,8 +166,8 @@ func newHealthPage(rep *health.Report, now time.Time) healthPage {
 	}
 	p.Storage = []htile{
 		{Label: "database", Num: humanize.Bytes(uint64(st.DBBytes)), Sum: shortPath(st.DBPath), SumMono: true},
-		{Label: "shadow repo", Num: "—", Sum: "not set up yet (file versions)", Muted: true},
-		{Label: "raw kernel events", Num: "—", Sum: "not set up yet (kernel capture)", Muted: true, Wide: true},
+		storedTile("kernel events", st.KernelEventBytes, st, now),
+		storedTile("agent logs", st.AgentLogBytes, st, now),
 		{Label: "retention", Num: "—", NumTxt: true, Sum: "not set up yet · everything is kept", Muted: true},
 		oldest,
 		disk,
@@ -233,6 +233,19 @@ func newHealthPage(rep *health.Report, now time.Time) healthPage {
 	}
 	p.Agents = append(p.Agents, live)
 	return p
+}
+
+// storedTile is what one kind of record takes of the database, as the last
+// background measure found it (it reads every page, so it is not live).
+func storedTile(label string, bytes int64, st health.Storage, now time.Time) htile {
+	if st.BytesAt.IsZero() {
+		return htile{Label: label, Num: "—", Sum: "not measured yet · measured after each integrity check", Muted: true}
+	}
+	sum := "measured " + render.Ago(st.BytesAt, now)
+	if st.DBBytes > 0 {
+		sum = fmt.Sprintf("%d%% of the database · %s", (bytes*100+st.DBBytes/2)/st.DBBytes, sum)
+	}
+	return htile{Label: label, Num: humanize.Bytes(uint64(bytes)), Sum: sum}
 }
 
 func sudoTile(s health.Sudo) htile {

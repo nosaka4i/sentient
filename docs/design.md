@@ -176,27 +176,14 @@ tree, with 0 lost events; ~48 MB RSS and <1% CPU idle.
   New-file paths may carry a ` (deleted)` suffix to strip; exit status 0 is
   omitted.
 - **File contents.** Kernel events say a file was written, not how.
-  sentient keeps its own copy of every version (in the shadow git repo, see
-  Store) for any
-  file the agent changes, in a repo or not (`/etc/hosts`, `~/.zshrc`) — git
-  alone can't cover untracked files. The "after" copy is read when the
-  write completes (rename/close). The "before" copy is the last stored
-  version, else git HEAD, else read when the agent opens the file for
-  writing. That can miss: `echo x > file` empties the file at open, before
-  we can read it. Then we still record the two facts that matter — the old
-  contents were replaced, and what the file contains now — with the old
-  contents marked unknown. sentient tracks changes; recovering or
-  restoring old contents is out of scope (that's a backup tool's job) —
-  "before" copies are kept only when cheap, to make diffs readable. An
-  existing file emptied and rewritten (old contents unknown) is itself an
-  alert, showing the command and the new contents — the destruction can't
-  be hidden, only not recovered. Later: snapshot a watchlist of sensitive
-  files at session start.
-  Stored: text files up to 200 KB (in this user's history, files Claude
-  edited averaged 7.9 KB, 99% under 63 KB, max 99 KB). Larger or binary
-  files: the change, sizes and hashes are recorded, no contents. Git isn't
-  used as the store: it only has committed versions, the agent can rewrite
-  it, and writing into the user's repo would break read-only.
+  **Decided 2026-12-18: sentient keeps no file versions** (the earlier
+  shadow-git-repo design was dropped, never built). For code, the user's
+  own git has the history; config files outside a repo aren't worth
+  tracking. sentient says what changed (path, action, sizes, hashes) and
+  shows a diff when the agent's own log holds the edit's old and new text
+  (see `editDiff` in `internal/query/promptdetail.go`); otherwise the
+  diff says the log doesn't hold it. Recovering or restoring old contents
+  is out of scope (a backup tool's job).
 
 ### macOS collector (later)
 
@@ -272,8 +259,7 @@ the PATH. A package or `sen install` can come later.
 
 SQLite via the pure-Go driver `modernc.org/sqlite` (no cgo, no C
 toolchain), in WAL mode. Everything lives under **`/opt/sentient/`**
-(self-contained): `bin/` (binaries), `data/sentient.db`, `shadow/` (file
-versions, below). Owned by root and readable only by root; `sentientd` is the only process that opens it, and all access goes
+(self-contained): `bin/` (binaries), `data/sentient.db`. Owned by root and readable only by root; `sentientd` is the only process that opens it, and all access goes
 through the local API. Records are hash-chained (each includes
 the previous record's hash) so later edits are detectable.
 
@@ -293,8 +279,8 @@ raw_log_records(id PK, session_id FK, ts, source_file, record JSON, prev_hash, h
 
 actions        (id PK, session_id FK, prompt_id FK, exec_id FK, ts,
                 resource, action, path, summary, evidence)  -- kernel | log | both
-file_changes   (action_id FK, path, commit,                 -- commit in the shadow repo
-                size_before, size_after, before_unknown, stored)
+file_changes   (action_id FK, path,                         -- planned; no stored versions
+                size_before, size_after, before_unknown)
 
 alerts         (id PK autoincrement, action_id FK, ts, severity, rule,
                 status, reviewed_at)                        -- open | reviewed; id = CLI `#`
@@ -314,16 +300,8 @@ schema_version (version)
   1 GB or 5% of the filesystem (scales down on small disks, like
   journald), age cap = 7 days, whichever is hit first. Raw events behind an alert are kept forever. Measure real volume
   during the build and adjust the defaults.
-- **File versions live in a shadow git repo** at `/opt/sentient/shadow/`,
-  sentient's own (never the user's project), mirroring real paths
-  (`shadow/etc/hosts`, `shadow/home/ubuntu/…/x`). Each agent change is one
-  commit whose message points back to the action (session, prompt,
-  command); deletes are `git rm`. Git gives diffs, per-file history,
-  versioning ("the file as of 14:33" = that commit), delta compression,
-  and hash-chained commits for free. Written with go-git (pure Go), never
-  pushed. `file_changes.commit` links each change to its commit. Bulk
-  writes (`node_modules/`, `.venv/`) and files over the cap aren't
-  committed.
+- **No file versions are stored.** A shadow git repo was designed and
+  dropped on 2026-12-18 (see File contents under Collection).
 
 ### CLI
 

@@ -312,6 +312,42 @@ func TestIntegrity(t *testing.T) {
 
 // A full check is saved, and the next run shows it (as the last run's) until its
 // own first full check finishes; a break found by the cheap check is kept too.
+// The sizes are not measured per report: the report shows nothing measured until
+// a full integrity check has finished and the measure after it has run, then the
+// last result from memory.
+func TestStorageSizesAreMeasuredAfterTheFullCheck(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	_, st, _, _ := guardAt(t, 80)
+	m := newMonitor(st, Config{DataDir: t.TempDir(), DiskHigh: 80, DiskLow: 75, IntegrityInterval: time.Hour}, quiet)
+
+	r, err := m.report(ctx)
+	if err != nil || !r.Storage.BytesAt.IsZero() || r.Storage.KernelEventBytes != 0 {
+		t.Fatalf("before the first measure: %+v, %v", r.Storage, err)
+	}
+
+	done := make(chan struct{})
+	go func() { m.integ.loop(ctx); close(done) }() // no start delay: the full check, then the measure
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		if _, _, at := m.sizes.get(); !at.IsZero() {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the sizes were not measured after the full check")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	cancel()
+	<-done
+
+	r, err = m.report(context.Background())
+	if err != nil || r.Storage.BytesAt.IsZero() || r.Storage.KernelEventBytes == 0 || r.Storage.AgentLogBytes == 0 ||
+		r.Storage.KernelEventBytes%4096 != 0 {
+		t.Errorf("after: %+v, %v", r.Storage, err)
+	}
+}
+
 func TestIntegrityResultSurvivesARestart(t *testing.T) {
 	ctx := context.Background()
 	dir := t.TempDir()

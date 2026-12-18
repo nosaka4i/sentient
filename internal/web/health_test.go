@@ -25,7 +25,8 @@ func healthReport() *health.Report {
 			Clients: []string{"sen serve", "sen status"},
 		},
 		Storage: health.Storage{DataDir: "/opt/sentient/data", DBPath: "/opt/sentient/data/sentient.db",
-			DBBytes: 1_600_000_000, FreeBytes: 118_000_000_000, SizeBytes: 240_000_000_000, UsedPct: 51, HighPct: 80, LowPct: 75},
+			DBBytes: 1_600_000_000, FreeBytes: 118_000_000_000, SizeBytes: 240_000_000_000, UsedPct: 51, HighPct: 80, LowPct: 75,
+			KernelEventBytes: 960_000_000, AgentLogBytes: 500_000_000, BytesAt: now.Add(-25 * time.Minute)},
 		Ingest: []health.IngestAgent{
 			{Agent: "claude", LastRecord: now.Add(-400 * time.Millisecond), Files: 38},
 			{Agent: "codex", LastRecord: now.Add(-50 * time.Hour), Files: 11, Unknown: 0},
@@ -67,7 +68,8 @@ func TestHealthPage(t *testing.T) {
 		`sen serve · sen status`,
 		`<span class="num">Status</span>`, `Status 14,880 · Health 3,324`,
 		`<span class="num">1.6 GB</span>`, `data/sentient.db`,
-		`not set up yet (kernel capture)`,
+		`<span class="num">960 MB</span>`, `60% of the database · measured 25m ago`, // kernel events
+		`<span class="num">500 MB</span>`, `31% of the database · measured 25m ago`, // agent logs
 		`<span class="num">118 GB</span>`, `of 240 GB`,
 		`<span class="v">0.4s</span>`, `<span class="v">38 <small>jsonl</small></span>`,
 		`<span class="v">2d 2h</span>`, // codex lag
@@ -94,6 +96,16 @@ func TestHealthSubheaderFollowsTheCollector(t *testing.T) {
 	wantNone(t, body, `kernel capture not set up yet`, `and kernel events`)
 
 	wantAll(t, problemsBody(t, withCollector(tetragonUp())), `Recording agent logs and kernel events · `)
+}
+
+// The sizes are measured in the background; until the first measure the tiles
+// say so, and the page never shows a made-up zero.
+func TestStorageTilesSayWhenTheSizesAreNotMeasuredYet(t *testing.T) {
+	r := healthReport()
+	r.Storage.KernelEventBytes, r.Storage.AgentLogBytes, r.Storage.BytesAt = 0, 0, time.Time{}
+	_, body := get(t, newTestServer(t, &fakeSource{health: r}), "/health", "127.0.0.1:7357")
+	wantAll(t, body, `not measured yet · measured after each integrity check`)
+	wantNone(t, body, `of the database · measured`)
 }
 
 func TestHealthHeadlineFollowsSentientsOwnProblems(t *testing.T) {

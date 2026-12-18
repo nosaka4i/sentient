@@ -30,6 +30,20 @@ func HistoryBegins(ctx context.Context, db *sql.DB) (time.Time, error) {
 	return dbtime.Parse(begins.String)
 }
 
+// TableBytes is what a table and all its indexes take in the database file, in
+// whole pages (free space inside a page counts), read from SQLite's dbstat
+// table. It reads every page of the table, so it is slow on a big one (about
+// 20 s for a 1 GB database) and must not run per request.
+func TableBytes(ctx context.Context, db *sql.DB, table string) (int64, error) {
+	var n sql.NullInt64
+	err := db.QueryRowContext(ctx,
+		`SELECT SUM(pgsize) FROM dbstat WHERE name IN (SELECT name FROM sqlite_schema WHERE tbl_name = ?)`, table).Scan(&n)
+	if err != nil {
+		return 0, fmt.Errorf("size of %s: %w", table, err)
+	}
+	return n.Int64, nil
+}
+
 // IngestStats returns each adapter's progress: its newest record and files
 // tracked. The count of unknown records is not here: the ingester counts them
 // as it reads (a count of sentient's own reading, not part of the evidence),

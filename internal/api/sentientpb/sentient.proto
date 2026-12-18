@@ -418,6 +418,9 @@ message HealthResponse {
     google.protobuf.Timestamp paused_since = 8; // unset when not paused
     int32 used_pct = 9; // as df prints it
     int32 low_pct = 10; // recording resumes at this share used
+    int64 kernel_event_bytes = 11; // pages the kernel events and their indexes take in the database; measured hourly
+    int64 agent_log_bytes = 12; // the same for the agent log records
+    google.protobuf.Timestamp bytes_at = 13; // when those two were measured; unset until the first measure
   }
   Storage storage = 5;
 

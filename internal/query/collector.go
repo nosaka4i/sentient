@@ -12,8 +12,12 @@ import (
 // CollectorStats fills in what the database holds of the kernel collector's
 // work: events stored, and the gaps in its coverage.
 func CollectorStats(ctx context.Context, db *sql.DB, c *health.Collector) error {
+	// The count is the id range, not COUNT(*): this runs on every Health refresh
+	// and counting millions of rows is a scan. The table is append-only (triggers
+	// block UPDATE and DELETE), so the ids are contiguous and the range is exact.
+	// A purge feature (d6c364f) must keep its own count when it deletes.
 	var first sql.NullString
-	if err := db.QueryRowContext(ctx, `SELECT COUNT(*), MIN(ts) FROM kernel_events`).Scan(&c.Stored, &first); err != nil {
+	if err := db.QueryRowContext(ctx, `SELECT COALESCE(MAX(id) - MIN(id) + 1, 0), MIN(ts) FROM kernel_events`).Scan(&c.Stored, &first); err != nil {
 		return fmt.Errorf("kernel events: %w", err)
 	}
 	if first.Valid {

@@ -135,6 +135,13 @@ type Storage struct {
 	// UsedPct is the share of the filesystem in use as df prints it (used over
 	// used plus available, rounded up). Reserved blocks count as neither.
 	UsedPct int
+
+	// What the kernel events and the agent log records take of the database,
+	// with their indexes, in whole pages. Measured in the background (it reads
+	// every page), so BytesAt says how old it is; zero until the first measure.
+	KernelEventBytes int64
+	AgentLogBytes    int64
+	BytesAt          time.Time
 }
 
 // IngestAgent is one agent log adapter's progress.

@@ -49,19 +49,23 @@ type monitor struct {
 
 	cpu   *cpuSampler
 	integ *integrity
+	sizes *sizer
 	sudo  *sudoChecker
 }
 
 func newMonitor(st *store.Store, cfg Config, log *slog.Logger) *monitor {
 	now := time.Now
-	return &monitor{
+	m := &monitor{
 		st: st, dataDir: cfg.DataDir, socket: cfg.Socket, homes: cfg.Homes,
 		started: now(), now: now, log: log, cfg: cfg, dbWait: dbReportWait,
 		cpu: newCPUSampler(now),
 		integ: &integrity{st: st, now: now, interval: cfg.IntegrityInterval, log: log,
 			pace: store.VerifyPace{Slice: cfg.IntegritySlice, Pause: cfg.IntegrityPause}, startDelay: cfg.IntegrityStartDelay},
-		sudo: &sudoChecker{now: now, run: runSudoList, root: os.Geteuid() == 0, users: agentAccounts(cfg.Homes)},
+		sizes: &sizer{st: st, now: now, log: log},
+		sudo:  &sudoChecker{now: now, run: runSudoList, root: os.Geteuid() == 0, users: agentAccounts(cfg.Homes)},
 	}
+	m.integ.after = m.sizes.measure
+	return m
 }
 
 // run samples CPU and runs the periodic full integrity check.
@@ -95,6 +99,7 @@ func (m *monitor) report(ctx context.Context) (*health.Report, error) {
 	}
 	r.Storage = storage(m.dataDir)
 	r.Storage.HighPct, r.Storage.LowPct = m.cfg.DiskHigh, m.cfg.DiskLow
+	r.Storage.KernelEventBytes, r.Storage.AgentLogBytes, r.Storage.BytesAt = m.sizes.get()
 	if m.disk != nil {
 		r.Storage.Paused = m.disk.Paused()
 		r.Storage.PausedSince = m.disk.PausedSince()
@@ -181,6 +186,43 @@ func (m *monitor) fromDB(ctx context.Context, r *health.Report, now time.Time) (
 	}
 	m.integ.incremental(ctx)
 	return nil
+}
+
+// sizer measures what the kernel events and the agent log records take of the
+// database. SQLite has to read every page to say, about 20 s for a 1 GB database,
+// so it runs after each full integrity check and the report reads the last
+// result from memory (up to an interval old).
+type sizer struct {
+	st  *store.Store
+	now func() time.Time
+	log *slog.Logger
+
+	mu     sync.Mutex
+	kernel int64
+	logs   int64
+	at     time.Time
+}
+
+func (z *sizer) measure(ctx context.Context) {
+	kernel, err := query.TableBytes(ctx, z.st.Read, "kernel_events")
+	if err == nil {
+		var logs int64
+		if logs, err = query.TableBytes(ctx, z.st.Read, "raw_log_records"); err == nil {
+			z.mu.Lock()
+			z.kernel, z.logs, z.at = kernel, logs, z.now()
+			z.mu.Unlock()
+			return
+		}
+	}
+	if ctx.Err() == nil {
+		z.log.Warn("could not measure what the stored records take of the database", "err", err)
+	}
+}
+
+func (z *sizer) get() (kernel, logs int64, at time.Time) {
+	z.mu.Lock()
+	defer z.mu.Unlock()
+	return z.kernel, z.logs, z.at
 }
 
 // storage reports the database's size and the free space beside it.
@@ -308,6 +350,10 @@ type integrity struct {
 	pace       store.VerifyPace
 	startDelay time.Duration
 
+	// after runs once after each full check, so the other heavy read of the
+	// database (the sizes) never runs beside it.
+	after func(ctx context.Context)
+
 	// The kernel chain's counterparts of point, records and bad; guarded by mu.
 	kpoint   store.ChainPoint
 	krecords int64
@@ -373,6 +419,9 @@ func (i *integrity) loop(ctx context.Context) {
 	}
 	for {
 		i.full(ctx)
+		if i.after != nil && ctx.Err() == nil {
+			i.after(ctx)
+		}
 		select {
 		case <-ctx.Done():
 			return
