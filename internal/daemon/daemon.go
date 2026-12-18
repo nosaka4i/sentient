@@ -211,13 +211,21 @@ func Run(ctx context.Context, cfg Config) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	// Gaps the last run left open end now: nothing watched while it was down.
+	// A stop that arrives while this runs (Ready is already closed) is a stop, not a
+	// failure: the work is redone at the next start.
 	staleClosed, err := closeStaleGaps(ctx, st, time.Now(), log)
 	if err != nil {
+		if ctx.Err() != nil {
+			return nil
+		}
 		return err
 	}
 	// Agents that stopped while nothing was recording have no exit; end them so
 	// the Agents page does not show them running for good.
 	if _, err := closeGoneAgents(ctx, st, pidAlive, log); err != nil {
+		if ctx.Err() != nil {
+			return nil
+		}
 		return err
 	}
 
