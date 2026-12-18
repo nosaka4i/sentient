@@ -61,8 +61,8 @@ type htile struct {
 }
 
 type ingestRow struct {
-	Agent, Last, Lag string
-	Files, Unknown   string
+	Agent, Last    string
+	Files, Unknown string
 }
 
 func (s *Server) health(w http.ResponseWriter, r *http.Request) {
@@ -174,10 +174,9 @@ func newHealthPage(rep *health.Report, now time.Time) healthPage {
 	}
 
 	for _, g := range rep.Ingest {
-		row := ingestRow{Agent: g.Agent, Last: "—", Lag: "—", Files: humanize.Comma(g.Files), Unknown: humanize.Comma(g.Unknown)}
+		row := ingestRow{Agent: g.Agent, Last: "—", Files: humanize.Comma(g.Files), Unknown: humanize.Comma(g.Unknown)}
 		if !g.LastRecord.IsZero() {
 			row.Last = clock(g.LastRecord, now)
-			row.Lag = lag(now.Sub(g.LastRecord))
 		}
 		p.Ingest = append(p.Ingest, row)
 	}
@@ -210,9 +209,7 @@ func newHealthPage(rep *health.Report, now time.Time) healthPage {
 	if !in.FullAt.IsZero() && in.FullAt.Before(rep.Daemon.Started) {
 		chain.Sum = "from before the restart · " + chain.Sum
 	}
-	p.Integrity = []htile{chain,
-		{Label: "monitor gaps", Num: "—", Sum: "no gap tracking yet (needs kernel capture)", Muted: true, Wide: true},
-	}
+	p.Integrity = []htile{chain}
 
 	for _, ag := range rep.Agents {
 		t := htile{Label: agentName(ag.Agent), Num: "—", Icon: ag.Agent, Sum: ag.Logs, SumMono: true}
@@ -318,17 +315,6 @@ func uptime(d time.Duration) string {
 		}
 		return fmt.Sprintf("%dd %dh", days, h)
 	}
-}
-
-// lag formats how long ago the newest record was: "0.4s", "3m", "2h".
-func lag(d time.Duration) string {
-	if d < 0 {
-		d = 0
-	}
-	if d < 10*time.Second {
-		return fmt.Sprintf("%.1fs", d.Seconds())
-	}
-	return uptime(d)
 }
 
 // clock shows a time of day for today, else the full date.

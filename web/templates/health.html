@@ -84,13 +84,12 @@
     </div>
     <ul class="ingest">
       <li class="irow head" aria-hidden="true">
-        <span>Agent</span><span>Last record</span><span>Lag</span><span>Files tracked</span><span>Unknown types</span>
+        <span>Agent</span><span>Last record</span><span>Files tracked</span><span>Unknown types</span>
       </li>
 {{- range .Ingest}}
       <li class="irow">
         <span class="who">{{template "agent-icon" .Agent}}{{if or (eq .Agent "claude") (eq .Agent "codex")}}{{.Agent}}{{end}}</span>
         <span><span class="k">Last record</span><span class="v">{{.Last}}</span></span>
-        <span><span class="k">Lag</span><span class="v">{{.Lag}}</span></span>
         <span><span class="k">Files tracked</span><span class="v">{{.Files}} <small>jsonl</small></span></span>
         <span><span class="k">Unknown types</span><span class="v">{{.Unknown}}</span></span>
       </li>

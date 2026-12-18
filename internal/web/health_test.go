@@ -71,10 +71,8 @@ func TestHealthPage(t *testing.T) {
 		`<span class="num">960 MB</span>`, `60% of the database · measured 25m ago`, // kernel events
 		`<span class="num">500 MB</span>`, `31% of the database · measured 25m ago`, // agent logs
 		`<span class="num">118 GB</span>`, `of 240 GB`,
-		`<span class="v">0.4s</span>`, `<span class="v">38 <small>jsonl</small></span>`,
-		`<span class="v">2d 2h</span>`, // codex lag
+		`<span class="v">38 <small>jsonl</small></span>`,
 		`Verified <span class="okt"`, `2,481,906 agent log records checked`,
-		`no gap tracking yet`,
 		`Agents <span class="count">(2)</span>`,
 		`<b>claude code</b>`, `<use href="#i-claude"/></svg>2.1.302`,
 		`<a class="tile" href="/session/9c1e0000-x" title="Open the running session">`,
@@ -86,6 +84,9 @@ func TestHealthPage(t *testing.T) {
 			t.Errorf("health page missing %q", want)
 		}
 	}
+	// the time since an agent's newest record is not a lag: it is idle time, and the
+	// last-record column already says it
+	wantNone(t, body, `<span>Lag</span>`, `<span class="k">Lag</span>`)
 }
 
 // Health is about sentient itself: its own problems make the headline, and a
@@ -265,9 +266,6 @@ func TestFormatters(t *testing.T) {
 		if got := uptime(d); got != want {
 			t.Errorf("uptime(%v) = %q, want %q", d, got, want)
 		}
-	}
-	if lag(-time.Second) != "0.0s" || lag(3*time.Minute) != "3m" {
-		t.Error("lag")
 	}
 	if msNum(400*time.Microsecond) != "0.4" || msNum(4*time.Millisecond) != "4" || msNum(61*time.Millisecond) != "61" {
 		t.Error("msNum")
