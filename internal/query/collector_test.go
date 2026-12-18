@@ -20,7 +20,7 @@ func TestCollectorStatsOnAnEmptyDatabase(t *testing.T) {
 	if err := CollectorStats(ctx, st.DB, &c); err != nil {
 		t.Fatal(err)
 	}
-	if c.Stored != 0 || !c.FirstEvent.IsZero() || c.Processes != 0 || c.AgentProcesses != 0 || c.Gaps != 0 || c.Latest.Set {
+	if c.Stored != 0 || !c.FirstEvent.IsZero() || c.Gaps != 0 || c.Latest.Set {
 		t.Errorf("empty: %+v", c)
 	}
 }
@@ -31,7 +31,7 @@ func TestCollectorStatsCountsWhatWasStoredAndTheLatestGap(t *testing.T) {
 	if err := CollectorStats(context.Background(), st.DB, &c); err != nil {
 		t.Fatal(err)
 	}
-	if c.Stored != 1 || !c.FirstEvent.Equal(time.Date(2026, 10, 17, 9, 0, 10, 0, time.UTC)) || c.Processes != 6 || c.AgentProcesses != 6 {
+	if c.Stored != 1 || !c.FirstEvent.Equal(time.Date(2026, 10, 17, 9, 0, 10, 0, time.UTC)) {
 		t.Errorf("stored: %+v", c)
 	}
 	if c.Gaps != 0 || c.Latest.Set {

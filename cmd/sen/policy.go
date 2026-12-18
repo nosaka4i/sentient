@@ -36,12 +36,12 @@ under your home directory, /tmp and the system files an agent should not read
 the default, leaves out the opens of build caches and toolchains; extended and
 complete ask for everything. Run sentientd at the same level.
 
-Turn Tetragon's own JSON export off (an empty /etc/tetragon/tetragon.conf.d/export-filename):
-it would otherwise keep a copy of every process's events in /var/log/tetragon.
+Tetragon's own JSON export may be on or off; sentient does not read it. When on, it
+keeps recent events of every process (root-only, rotated) in /var/log/tetragon.
 
 sen policy --check compares what is installed with what sentient needs: the policy is
-installed and covers your home, Tetragon loaded it, and the JSON export is off. It
-needs no privileges and exits 1 when anything is wrong.`,
+installed and covers your home, Tetragon loaded it, and whether the JSON export is on.
+It needs no privileges and exits 1 when anything is wrong.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if len(homes) == 0 {

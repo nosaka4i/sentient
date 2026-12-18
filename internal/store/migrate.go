@@ -367,6 +367,22 @@ CREATE INDEX part_runs_action ON part_runs(action_id);
 	`
 ALTER TABLE prompts ADD COLUMN active_ms INTEGER;
 `,
+	// 17: the result of the last full hash-chain check (docs/integrity-check.md),
+	// so Health can say "verified 20 minutes ago, before the restart" instead of
+	// "not checked yet" for the minutes the first check of a run takes. One row,
+	// rewritten in place after each full check: monitoring state, not evidence,
+	// so it is outside both chains and has no triggers.
+	`
+CREATE TABLE integrity_state (
+	id                  INTEGER PRIMARY KEY CHECK (id = 1),
+	checked_at          TEXT NOT NULL,
+	full_at             TEXT NOT NULL,
+	records             INTEGER NOT NULL,
+	bad_record_id       INTEGER NOT NULL DEFAULT 0,
+	kernel_records      INTEGER NOT NULL DEFAULT 0,
+	bad_kernel_event_id INTEGER NOT NULL DEFAULT 0
+);
+`,
 }
 
 // SchemaVersion is the version the code expects.

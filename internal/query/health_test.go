@@ -45,7 +45,7 @@ func TestHealthQueries(t *testing.T) {
 		t.Fatalf("ingest = %+v, %v", ing, err)
 	}
 	c := ing[0]
-	if c.Agent != "claude" || c.Files != 2 || c.Unknown != 2 || !c.LastRecord.Equal(time.Date(2026, 10, 17, 11, 58, 0, 0, time.UTC)) {
+	if c.Agent != "claude" || c.Files != 2 || c.Unknown != 0 || !c.LastRecord.Equal(time.Date(2026, 10, 17, 11, 58, 0, 0, time.UTC)) {
 		t.Errorf("claude ingest = %+v", c)
 	}
 	if ing[1].Agent != "codex" || ing[1].Files != 0 {

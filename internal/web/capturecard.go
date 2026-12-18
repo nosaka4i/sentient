@@ -85,7 +85,7 @@ func captureCard(rep *health.Report, now time.Time) captureView {
 	}
 
 	if k.On {
-		tiles = append(tiles, processesTile(rep), droppedTile(k), gapsTile(rep, now))
+		tiles = append(tiles, droppedTile(k), gapsTile(rep, now))
 		if k.Lost > 0 {
 			v.Warn = true
 		}
@@ -189,15 +189,6 @@ func levelTiles(c health.Capture, now time.Time) (level, policy htile) {
 	return level, policy
 }
 
-func processesTile(rep *health.Report) htile {
-	k := rep.Collector
-	if rep.CatchingUp {
-		return htile{Label: "processes", LabelRest: "/ tracked", Num: "—", Sum: "still counting"}
-	}
-	return htile{Label: "processes", LabelRest: "/ tracked", Num: humanize.Comma(k.Processes),
-		Sum: "all time · " + humanize.Comma(k.AgentProcesses) + " belong to an agent"}
-}
-
 // droppedTile counts only what sentient itself loses (its write queue
 // overflowing). Tetragon's own lost-event counters are in its metrics, which
 // sentient does not read, so the tile says whose count this is.
@@ -220,13 +211,29 @@ func gapsTile(rep *health.Report, now time.Time) htile {
 			when = "since " + render.Date(g.From, now) + ", still open"
 		}
 		if g.Reason == health.StoppedReason && !g.Open {
-			// "around": after a crash the gap starts up to a beat early (docs/heartbeat.md)
-			t.Sum = "latest: " + g.Reason + " around " + render.Date(g.From, now) + " · back " + render.Date(g.To, now)
+			// the length first: a restart and a long outage read differently
+			t.Sum = "sentientd was down for " + downFor(g.To.Sub(g.From)) + " from " + render.Date(g.From, now)
 			break
 		}
-		t.Sum = "latest: " + trunc(g.Reason, 60) + " · " + when
+		t.Sum = trunc(g.Reason, 60) + " · " + when
 	}
 	return t
+}
+
+// downFor words a downtime: 3s, 29m, 2h 5m, 1d 3h.
+func downFor(d time.Duration) string {
+	d = d.Round(time.Second)
+	switch {
+	case d < time.Second:
+		return "under 1s"
+	case d < time.Minute:
+		return fmt.Sprintf("%ds", int(d.Seconds()))
+	case d < time.Hour:
+		return fmt.Sprintf("%dm", int(d.Minutes()))
+	case d < 24*time.Hour:
+		return fmt.Sprintf("%dh %dm", int(d.Hours()), int(d.Minutes())%60)
+	}
+	return fmt.Sprintf("%dd %dh", int(d.Hours())/24, int(d.Hours())%24)
 }
 
 // trunc shortens s to at most n runes, with an ellipsis.

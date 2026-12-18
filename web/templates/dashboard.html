@@ -34,6 +34,32 @@
 {{- end}}
   </section>
 
+{{- if .Warnings}}
+  <!-- WARNINGS: sentient's own state; no more or less important than the alerts, so a card of their own -->
+  <section class="card" aria-labelledby="h-warn">
+    <div class="card-head">
+      <h2 id="h-warn">Warnings <span class="count">({{.WarningCount}})</span></h2>
+      <a class="all-link" href="/warnings" title="Every warning, with what to do about it">All warnings &rarr;</a>
+    </div>
+    <ul class="alerts">
+{{- range .Warnings}}
+      <li>
+        <a class="alert {{if .Critical}}high{{else}}medium{{end}}" href="/warnings" title="Open details">
+          <span class="sev sev-{{if .Critical}}high{{else}}medium{{end}}">{{if .Critical}}Critical{{else}}Warning{{end}}</span>
+          <span class="path">{{.Text}}</span>
+          <span class="what"></span>
+          <span class="meta"></span>
+          <svg class="chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
+        </a>
+      </li>
+{{- end}}
+    </ul>
+{{- if .WarningsMore}}
+    <div class="more-row"><span class="left">{{.WarningsMore}} more</span><a class="chip" href="/warnings">See all</a></div>
+{{- end}}
+  </section>
+{{- end}}
+
   <!-- LAST 24H -->
   <section class="card" aria-labelledby="h-today">
     <div class="card-head">

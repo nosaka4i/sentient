@@ -49,12 +49,9 @@ func TestHealthPage(t *testing.T) {
 		`<a class="icon-btn" href="/health" aria-current="page"`,
 		`<main class="wrap sub">`,
 		`<a class="back" href="/">&larr; Dashboard</a>`,
-		// one warning (passwordless sudo): the headline must not say "normal"
-		`<span class="okdot warn" role="img" aria-label="warning"></span>Running, with 1 warning`,
+		// one warning (passwordless sudo): a warning is not a health state; the dashboard shows it
+		`<span class="okdot" role="img" aria-label="ok"></span>All systems normal`,
 		`last checked <time`,
-		`<strong>1 warning</strong>`,
-		`Agent account <span class="mono">'ubuntu'</span> has passwordless sudo`,
-		`href="https://github.com/nosaka4i/sentient#passwordless-sudo"`,
 		`sentientd · root`,
 		`<span class="num">12h 32m</span>`,
 		`<span class="num">0.4%</span>`, `avg last 5m`,
@@ -89,27 +86,86 @@ func TestHealthPage(t *testing.T) {
 	}
 }
 
-// The headline says what the line under it counts: normal only with no warnings,
-// a hollow dot for warnings, a red one for a critical problem.
-func TestHealthHeadlineFollowsTheWarnings(t *testing.T) {
-	clean := healthReport()
-	clean.Sudo = health.Sudo{Checked: true} // no passwordless sudo: nothing to warn about
-	_, body := get(t, newTestServer(t, &fakeSource{health: clean}), "/health", "127.0.0.1:7357")
-	for _, want := range []string{`<span class="okdot" role="img" aria-label="ok"></span>All systems normal`, `no warnings`} {
-		if !strings.Contains(body, want) {
-			t.Errorf("clean page missing %q", want)
-		}
-	}
-	if strings.Contains(body, `okdot warn`) || strings.Contains(body, `okdot bad`) {
-		t.Error("a clean page shows a warning dot")
-	}
+// Health is about sentient itself: its own problems make the headline, and a
+// finding about the agents (passwordless sudo) never does.
+func TestHealthSubheaderFollowsTheCollector(t *testing.T) {
+	_, body := get(t, newTestServer(t, &fakeSource{health: healthReport()}), "/health", "127.0.0.1:7357") // agent logs only
+	wantAll(t, body, `Recording agent logs · `)
+	wantNone(t, body, `kernel capture not set up yet`, `and kernel events`)
 
-	two := healthReport() // sudo, plus unknown record types
-	two.Ingest[0].Unknown = 3
-	_, body = get(t, newTestServer(t, &fakeSource{health: two}), "/health", "127.0.0.1:7357")
-	if !strings.Contains(body, `okdot warn`) || !strings.Contains(body, `Running, with 2 warnings`) || strings.Contains(body, `All systems normal`) {
-		t.Errorf("two warnings: wrong headline")
-	}
+	wantAll(t, problemsBody(t, withCollector(tetragonUp())), `Recording agent logs and kernel events · `)
+}
+
+func TestHealthHeadlineFollowsSentientsOwnProblems(t *testing.T) {
+	sudoOnly := healthReport() // only an agent warning
+	_, body := get(t, newTestServer(t, &fakeSource{health: sudoOnly}), "/health", "127.0.0.1:7357")
+	wantAll(t, body, `<span class="okdot" role="img" aria-label="ok"></span>All systems normal`)
+	wantNone(t, body, `no problems`, `okdot warn`, `okdot bad`, `Running, with`, `has passwordless sudo`, `class="notice`)
+
+	disk := healthReport()
+	disk.Storage.FreeBytes, disk.Storage.UsedPct = 1_000_000_000, 99
+	_, body = get(t, newTestServer(t, &fakeSource{health: disk}), "/health", "127.0.0.1:7357")
+	wantAll(t, body, `okdot warn`, `Running, with 1 problem`, `<strong>1 problem</strong>`, `Disk filling up`, `class="notice`)
+	wantNone(t, body, `All systems normal`)
+
+	bad := healthReport()
+	bad.Integrity = health.Integrity{CheckedAt: now, FullAt: now, OK: false, BadRecordID: 42, Interval: time.Hour}
+	_, body = get(t, newTestServer(t, &fakeSource{health: bad}), "/health", "127.0.0.1:7357")
+	wantAll(t, body, `okdot bad`, `Integrity check failed`, `Hash chain broken`)
+	wantNone(t, body, `All systems normal`)
+}
+
+// Findings about the agents are on the dashboard, in a card of their own apart
+// from the alerts, and in full on /warnings; sentient's own problems are on Health.
+func TestWarningsAreOnTheDashboardAndOwnPage(t *testing.T) {
+	r := healthReport() // passwordless sudo
+	r.Storage.FreeBytes, r.Storage.UsedPct = 1_000_000_000, 99
+	src := &fakeSource{st: fullStatus(), health: r}
+	_, body := get(t, newTestServer(t, src), "/", "127.0.0.1:7357")
+	wantAll(t, body,
+		`<h2 id="h-warn">Warnings <span class="count">(1)</span></h2>`,
+		`Agent account &#39;ubuntu&#39; has passwordless sudo`,
+		`href="/warnings"`,
+		`Needs attention <span class="count">(0)</span>`, // the alerts' count is not touched by them
+		`Nothing needs your attention`,
+	)
+	wantNone(t, body, `class="notice`, `Disk filling up`) // short rows; why and fix are on /warnings; the disk is Health's
+
+	_, body = get(t, newTestServer(t, src), "/warnings", "127.0.0.1:7357")
+	wantAll(t, body, `<h1>Warnings <span class="count">(1)</span></h1>`, `has passwordless sudo`,
+		`href="https://github.com/nosaka4i/sentient#passwordless-sudo"`, `class="notice`)
+	wantNone(t, body, `Disk filling up`)
+
+	// more than the dashboard lists
+	many := healthReport()
+	many.Sudo = health.Sudo{Checked: true, Passwordless: []string{"a", "b", "c", "d", "e"}}
+	_, body = get(t, newTestServer(t, &fakeSource{st: fullStatus(), health: many}), "/", "127.0.0.1:7357")
+	wantAll(t, body, `Warnings <span class="count">(5)</span>`, `2 more`)
+
+	clean := healthReport()
+	clean.Sudo = health.Sudo{Checked: true}
+	_, body = get(t, newTestServer(t, &fakeSource{st: fullStatus(), health: clean}), "/", "127.0.0.1:7357")
+	wantNone(t, body, `id="h-warn"`)
+	_, body = get(t, newTestServer(t, &fakeSource{st: fullStatus(), health: clean}), "/warnings", "127.0.0.1:7357")
+	wantAll(t, body, `No warnings`)
+
+	// Health unreachable: the dashboard still shows, without the card
+	_, body = get(t, newTestServer(t, &fakeSource{st: fullStatus()}), "/", "127.0.0.1:7357")
+	wantAll(t, body, `Needs attention`)
+	wantNone(t, body, `id="h-warn"`)
+}
+
+// A check older than the start is the last run's: the tile says so, until this
+// run's first full check replaces it.
+func TestTheHashChainTileSaysWhenTheResultIsFromBeforeTheRestart(t *testing.T) {
+	r := healthReport() // sentientd started 12h32m ago; its check ran 40 minutes ago
+	_, body := get(t, newTestServer(t, &fakeSource{health: r}), "/health", "127.0.0.1:7357")
+	wantAll(t, body, `Verified`)
+	wantNone(t, body, `from before the restart`)
+
+	r.Integrity.CheckedAt, r.Integrity.FullAt = now.Add(-20*time.Hour), now.Add(-20*time.Hour)
+	_, body = get(t, newTestServer(t, &fakeSource{health: r}), "/health", "127.0.0.1:7357")
+	wantAll(t, body, `Verified`, `from before the restart · last check`)
 }
 
 func TestTheHashChainTileCoversTheKernelEventsToo(t *testing.T) {
@@ -127,12 +183,22 @@ func TestTheHashChainTileCoversTheKernelEventsToo(t *testing.T) {
 		_, body = get(t, newTestServer(t, &fakeSource{health: r}), "/health", "127.0.0.1:7357")
 		switch name {
 		case "kernel":
-			wantAll(t, body, `Broken at kernel event #77`, `A stored kernel event was changed or removed after it was written.`)
-			wantNone(t, body, `Broken at record`, `agent log record was changed`)
+			wantAll(t, body, `Broken at kernel event #77`)
+			wantNone(t, body, `Broken at record`)
 		case "both":
-			wantAll(t, body, `Broken at log record #5 and kernel event #77`, `A stored agent log record and a stored kernel event were changed or removed`)
+			wantAll(t, body, `Broken at log record #5 and kernel event #77`)
 		case "records":
-			wantAll(t, body, `Broken at record #5`, `A stored agent log record was changed or removed after it was written.`)
+			wantAll(t, body, `Broken at record #5`)
+		}
+		dash := problemsBody(t, func(h *health.Report) { h.Integrity = in })
+		switch name {
+		case "kernel":
+			wantAll(t, dash, `A stored kernel event was changed or removed after it was written.`)
+			wantNone(t, dash, `agent log record was changed`)
+		case "both":
+			wantAll(t, dash, `A stored agent log record and a stored kernel event were changed or removed`)
+		case "records":
+			wantAll(t, dash, `A stored agent log record was changed or removed after it was written.`)
 		}
 	}
 }
@@ -150,8 +216,6 @@ func TestHealthPageStates(t *testing.T) {
 	_, body := get(t, newTestServer(t, &fakeSource{health: r}), "/health", "127.0.0.1:7357")
 	for _, want := range []string{
 		`okdot bad`, `Integrity check failed`,
-		`<strong>3 warnings</strong>`,
-		`Hash chain broken`, `3 agent log records of unknown type`, `Disk filling up`,
 		`Broken at record #42`,
 		`<span class="num txt">unknown</span>`, `unknown (sentientd not running as root)`,
 		`none active in the last 5m`,
@@ -207,6 +271,18 @@ func TestFormatters(t *testing.T) {
 	}
 }
 
+// problemsBody is the Health page for a report the test changes: where sentient's own problems are listed in full.
+func problemsBody(t *testing.T, mutate func(*health.Report)) string {
+	t.Helper()
+	rep := healthReport()
+	mutate(rep)
+	resp, body := get(t, newTestServer(t, &fakeSource{health: rep, st: fullStatus()}), "/health", "127.0.0.1:7357")
+	if resp.StatusCode != 200 {
+		t.Fatalf("status %d", resp.StatusCode)
+	}
+	return body
+}
+
 func captureBody(t *testing.T, mutate func(*health.Report)) string {
 	t.Helper()
 	rep := healthReport()
@@ -246,15 +322,17 @@ func TestHealthCaptureCardMismatch(t *testing.T) {
 		r.Capture = health.Capture{Enabled: true, Level: "essential", PolicyKnown: true, PolicyLevel: "complete", PolicyFile: "/p.yaml"}
 	})
 	for _, want := range []string{
-		`The Tetragon policy records at complete, sentientd is set to essential`,
 		`class="tile warnstate"`, `does not match sentientd · restart sentientd with --verbosity complete, or sen policy --verbosity essential`,
-		`Either restart sentientd with --verbosity complete to match the policy`,
 		`<span class="okdot warn"></span>recording`,
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("page lacks %q", want)
 		}
 	}
+	wantAll(t, problemsBody(t, func(r *health.Report) {
+		r.Capture = health.Capture{Enabled: true, Level: "essential", PolicyKnown: true, PolicyLevel: "complete", PolicyFile: "/p.yaml"}
+	}), `The Tetragon policy records at complete, sentientd is set to essential`,
+		`Either restart sentientd with --verbosity complete to match the policy`)
 }
 
 func TestHealthCaptureCardOffAndUnknown(t *testing.T) {

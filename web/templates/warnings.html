@@ -1,0 +1,27 @@
+{{define "content"}}
+  <a class="back" href="/">&larr; Dashboard</a>
+
+  <div class="page-head">
+    <div class="titles">
+      <h1>Warnings <span class="count">({{len .Warnings}})</span></h1>
+      <p class="pmeta"><span>sentient's own status · last checked <time datetime="{{.Checked.ISO}}">{{.Checked.Date}}</time></span> · <a href="/health">Health &rarr;</a></p>
+    </div>
+  </div>
+
+{{- if .Warnings}}
+  <section class="card" aria-label="Warnings">
+{{- range .Warnings}}
+    <div class="notice{{if .Critical}} critical{{end}}" role="note">
+      <span class="sev sev-medium">{{if .Critical}}Critical{{else}}Warning{{end}}</span>
+      <span class="what">{{.Text}}</span>
+      <span class="why">{{.Why}}</span>
+      {{if .FixHref}}<a class="fix" href="{{.FixHref}}" title="Steps to fix this">how to fix &rarr;</a>{{end}}
+    </div>
+{{- end}}
+  </section>
+{{- else}}
+  <section class="card">
+    <div class="empty" style="display:block"><span style="color:var(--high);margin-right:6px">&check;</span>No warnings</div>
+  </section>
+{{- end}}
+{{end}}

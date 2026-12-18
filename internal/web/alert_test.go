@@ -67,13 +67,17 @@ func TestWarningHasADotButNoBanner(t *testing.T) {
 	if strings.Contains(body, "paused-banner") {
 		t.Error("banner without a pause")
 	}
-	for _, want := range []string{`aria-label="Health: 1 warning"`, `<span class="pip"></span>`} {
+	// the dot is on the Dashboard icon, where the warnings are; Health keeps its own label and no dot
+	for _, want := range []string{`aria-label="Dashboard: 1 warning"`, `<span class="pip"></span>`, `aria-label="Health: sentient&#39;s own status"`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("lacks %q", want)
 		}
 	}
 	if strings.Contains(body, `pip bad`) {
 		t.Error("a warning's dot is red")
+	}
+	if n := strings.Count(body, `class="pip`); n != 1 {
+		t.Errorf("%d dots, want 1 (on Dashboard)", n)
 	}
 }
 
@@ -98,12 +102,15 @@ func TestDownPageHasNoBanner(t *testing.T) {
 	}
 }
 
+func TestHealthSaysWhyRecordingIsPaused(t *testing.T) {
+	_, body := get(t, newTestServer(t, &fakeSource{health: pausedReport(), st: fullStatus()}), "/health", "localhost")
+	wantAll(t, body, `Recording paused: the disk is 81% used`, `resumes at 75% used`, `Nothing is deleted automatically`)
+}
+
 func TestHealthPageWhilePaused(t *testing.T) {
 	_, body := get(t, sessionsServer(t, pausedReport()), "/health", "localhost")
 	for _, want := range []string{
 		`okdot bad`, `Recording paused`, // the headline names the problem
-		`<strong>`, `Recording paused: the disk is 81% used`,
-		`resumes at 75% used`, `Nothing is deleted automatically`,
 		`<span class="state-paused"><span class="okdot bad"></span>recording paused</span>`,
 		`<span class="num">81 <small>%</small></span>`, `pauses at 80%`,
 		`<b>paused</b> since`, `one gap recorded · resumes at 75%`,
@@ -180,16 +187,16 @@ func TestAlertFrom(t *testing.T) {
 		t.Error("nil report")
 	}
 	a := alertFrom(pausedReport(), now)
-	if !a.Paused || a.Used != 81 || a.ResumeAt != 75 || a.Label != "Health: recording paused" || a.Warnings != 2 || !a.Critical { // the pause and the sudo warning
+	if !a.Paused || a.Used != 81 || a.ResumeAt != 75 || a.Label != "Health: recording paused" || a.Problems != 1 || a.Warnings != 1 || !a.Critical { // the pause is sentient's; the sudo finding is the agent's
 		t.Errorf("paused = %+v", a)
 	}
 	r := healthReport()
 	r.Sudo = health.Sudo{}
-	if a := alertFrom(r, now); a.Warnings != 0 || a.Paused || a.Critical || a.Label != "Health: sentient's own status" {
+	if a := alertFrom(r, now); a.Warnings != 0 || a.Problems != 0 || a.Paused || a.Critical || a.Label != "Health: sentient's own status" {
 		t.Errorf("healthy = %+v", a)
 	}
 	r.Sudo = health.Sudo{Checked: true, Passwordless: []string{"a", "b"}}
-	if a := alertFrom(r, now); a.Warnings != 2 || a.Label != "Health: 2 warnings" || a.Critical {
+	if a := alertFrom(r, now); a.Warnings != 2 || a.DashLabel != "Dashboard: 2 warnings" || a.Label != "Health: sentient's own status" || a.Critical {
 		t.Errorf("two warnings = %+v", a)
 	}
 }

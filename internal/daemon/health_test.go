@@ -48,7 +48,7 @@ func TestHealthReportCarriesTheCollector(t *testing.T) {
 	if r, err = m.report(ctx); err != nil || !r.CatchingUp {
 		t.Fatalf("catching up = %v, err %v", r.CatchingUp, err)
 	}
-	if c = r.Collector; !c.On || c.State != "connected" || c.Version != "1.7.1" || c.Stored != 0 || c.Processes != 0 || c.Latest.Set {
+	if c = r.Collector; !c.On || c.State != "connected" || c.Version != "1.7.1" || c.Stored != 0 || c.Latest.Set {
 		t.Errorf("while catching up: %+v", c)
 	}
 }
@@ -307,6 +307,74 @@ func TestIntegrity(t *testing.T) {
 	in.full(ctx) // errors are logged, state kept
 	if s := in.state(); s.BadRecordID != 2 {
 		t.Errorf("state after failed run: %+v", s)
+	}
+}
+
+// A full check is saved, and the next run shows it (as the last run's) until its
+// own first full check finishes; a break found by the cheap check is kept too.
+func TestIntegrityResultSurvivesARestart(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	st, err := store.Open(ctx, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tx, _ := st.Begin(ctx)
+	for i := 0; i < 3; i++ {
+		tx.AppendRaw(ctx, store.RawRecord{SourceFile: "f", Type: "user", Record: "{}"})
+	}
+	tx.Commit()
+	clock := time.Date(2026, 12, 18, 3, 0, 0, 0, time.UTC)
+	first := &integrity{st: st, now: func() time.Time { return clock }, interval: time.Hour, log: quiet}
+	first.full(ctx)
+	st.Close()
+
+	// the next run, a quarter of an hour later: nothing checked yet, the last run's result is shown
+	st, err = store.Open(ctx, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	clock = clock.Add(15 * time.Minute)
+	second := &integrity{st: st, now: func() time.Time { return clock }, interval: time.Hour, log: quiet}
+	if s := second.state(); !s.CheckedAt.IsZero() {
+		t.Fatalf("state before restore: %+v", s)
+	}
+	second.restore(ctx)
+	if s := second.state(); !s.OK || s.Records != 3 || !s.FullAt.Equal(time.Date(2026, 12, 18, 3, 0, 0, 0, time.UTC)) || s.Interval != time.Hour {
+		t.Fatalf("restored: %+v", s)
+	}
+	second.incremental(ctx) // still skipped: its position in the chain is not trusted across a restart
+	if s := second.state(); s.Records != 3 || !s.CheckedAt.Equal(time.Date(2026, 12, 18, 3, 0, 0, 0, time.UTC)) {
+		t.Errorf("incremental ran on restored state: %+v", s)
+	}
+
+	// this run's own full check replaces it
+	second.full(ctx)
+	if s := second.state(); !s.FullAt.Equal(clock) {
+		t.Errorf("after the run's own check: %+v", s)
+	}
+
+	// a break found by the cheap check is saved at once, and shown after the next restart
+	st.DB.Exec(`DROP TRIGGER raw_log_records_no_update`)
+	tx, _ = st.Begin(ctx)
+	tx.AppendRaw(ctx, store.RawRecord{SourceFile: "f", Type: "user", Record: "{}"})
+	tx.Commit()
+	st.DB.Exec(`UPDATE raw_log_records SET record = '{"x":1}' WHERE id = 4`)
+	clock = clock.Add(time.Minute)
+	second.incremental(ctx)
+	third := &integrity{st: st, now: func() time.Time { return clock }, interval: time.Hour, log: quiet}
+	third.restore(ctx)
+	if s := third.state(); s.OK || s.BadRecordID != 4 {
+		t.Errorf("a break was forgotten across the restart: %+v", s)
+	}
+
+	// an unreadable saved time is ignored, not fatal
+	st.DB.Exec(`UPDATE integrity_state SET full_at = 'garbage'`)
+	fourth := &integrity{st: st, now: time.Now, interval: time.Hour, log: quiet}
+	fourth.restore(ctx)
+	if s := fourth.state(); !s.CheckedAt.IsZero() {
+		t.Errorf("garbage was used: %+v", s)
 	}
 }
 

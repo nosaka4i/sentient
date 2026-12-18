@@ -54,6 +54,7 @@ func newRootCmd() *cobra.Command {
 	f.StringVar(&cfg.PolicyFile, "policy-file", policy.DefaultPolicyFile, "the installed Tetragon policy whose level is compared with --verbosity")
 	f.IntVar(&cfg.DiskHigh, "disk-high-threshold", daemon.DefaultDiskHigh, "pause recording when this percent of the data disk is used (10-99); Health warns 10 points before")
 	f.IntVar(&cfg.DiskLow, "disk-low-threshold", 0, "resume recording when the disk is down to this percent used (default: 5 below the high threshold)")
+	f.DurationVar(&cfg.CanaryEvery, "canary-every", time.Minute, "how often sentientd checks that Tetragon reports a file it opened; a miss is recorded as a gap and warned about")
 	f.DurationVar(&cfg.IntegrityInterval, "integrity-interval", time.Hour, "how often the full hash-chain check of the agent log records and kernel events runs")
 	f.IntVar(&cfg.IntegritySlice, "integrity-slice", 2000, "records the hash-chain check reads at a time before it lets go of the database; smaller gets in the way less")
 	f.DurationVar(&cfg.IntegrityPause, "integrity-pause", 200*time.Millisecond, "how long the hash-chain check waits between slices; longer uses less of the machine and takes longer (0 = no pause)")

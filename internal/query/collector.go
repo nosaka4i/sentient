@@ -10,7 +10,7 @@ import (
 )
 
 // CollectorStats fills in what the database holds of the kernel collector's
-// work: events and processes stored, and the gaps in its coverage.
+// work: events stored, and the gaps in its coverage.
 func CollectorStats(ctx context.Context, db *sql.DB, c *health.Collector) error {
 	var first sql.NullString
 	if err := db.QueryRowContext(ctx, `SELECT COUNT(*), MIN(ts) FROM kernel_events`).Scan(&c.Stored, &first); err != nil {
@@ -22,12 +22,6 @@ func CollectorStats(ctx context.Context, db *sql.DB, c *health.Collector) error 
 			return err
 		}
 		c.FirstEvent = t
-	}
-	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM processes`).Scan(&c.Processes); err != nil {
-		return fmt.Errorf("processes: %w", err)
-	}
-	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM process_attribution`).Scan(&c.AgentProcesses); err != nil {
-		return fmt.Errorf("attributed processes: %w", err)
 	}
 	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM monitor_gaps`).Scan(&c.Gaps); err != nil {
 		return fmt.Errorf("gaps: %w", err)

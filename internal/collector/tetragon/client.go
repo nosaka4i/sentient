@@ -30,6 +30,7 @@ type Collector struct {
 	ConnWait time.Duration // how long to wait for a connection per attempt; 3s when zero
 	Now      func() time.Time
 	Status   *collector.Status // updated as the connection changes; nil to not track
+	Canary   *Canary           // checks that events really arrive; nil to not check
 }
 
 // Name implements collector.Collector.
@@ -81,6 +82,9 @@ func (c *Collector) Run(ctx context.Context, sink collector.Sink) error {
 	defer conn.Close()
 	client := tetragon.NewFineGuidanceSensorsClient(conn)
 	norm := NewNormalizer(sink, c.Agents)
+	if c.Canary != nil {
+		go c.Canary.Run(ctx, sink, c.Status)
+	}
 
 	var gap int64 // open gap id, 0 when none
 	openGap := func(reason string) error {
@@ -145,6 +149,9 @@ func (c *Collector) stream(ctx context.Context, client tetragon.FineGuidanceSens
 			return err
 		}
 		c.Status.CountEvent(time.Now())
+		if c.Canary != nil {
+			c.Canary.Observe(r)
+		}
 		if err := norm.Handle(ctx, r); err != nil {
 			return sinkError{err}
 		}

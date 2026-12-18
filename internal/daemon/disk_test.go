@@ -240,7 +240,7 @@ func TestHealthAnswersAtOnceWhenTheDatabaseIsBusy(t *testing.T) {
 		t.Errorf("the parts that need no database are still there: %+v %+v", r.Agents, r.Daemon)
 	}
 	found := false
-	for _, w := range r.Warnings() {
+	for _, w := range r.Problems() {
 		found = found || w.What == "sentientd is processing logs since the last startup"
 	}
 	if !found {

@@ -9,14 +9,14 @@
 
   <!-- VERDICT -->
   <div class="verdict">
-    <h1><span class="okdot{{if not .OK}} bad{{else if .Warnings}} warn{{end}}" role="img" aria-label="{{if not .OK}}problem{{else if .Warnings}}warning{{else}}ok{{end}}"></span>{{.Headline}}</h1>
-    <p class="sub">Recording agent logs · kernel capture not set up yet · {{if .Warnings}}<strong>{{len .Warnings}} warning{{if ne (len .Warnings) 1}}s{{end}}</strong>{{else}}no warnings{{end}} · last checked <time datetime="{{.Checked.ISO}}">{{.Checked.Date}}</time></p>
-{{- range .Warnings}}
+    <h1><span class="okdot{{if not .OK}} bad{{else if .Problems}} warn{{end}}" role="img" aria-label="{{if not .OK}}problem{{else if .Problems}}warning{{else}}ok{{end}}"></span>{{.Headline}}</h1>
+    <p class="sub">Recording agent logs{{if .CaptureOn}} and kernel events{{end}} · {{if .Problems}}<strong>{{len .Problems}} problem{{if ne (len .Problems) 1}}s{{end}}</strong> · {{end}}last checked <time datetime="{{.Checked.ISO}}">{{.Checked.Date}}</time></p>
+{{- range .Problems}}
     <div class="notice{{if .Critical}} critical{{end}}" role="note">
-      <span class="sev sev-medium">{{if .Critical}}Critical{{else}}Warning{{end}}</span>
-      <span class="what">{{if .Account}}Agent account <span class="mono">'{{.Account}}'</span> has passwordless sudo{{else}}{{.What}}{{end}}</span>
+      <span class="sev sev-medium">{{if .Critical}}Critical{{else}}Problem{{end}}</span>
+      <span class="what">{{.Text}}</span>
       <span class="why">{{.Why}}</span>
-      {{if .FixHref}}<a class="fix" href="{{.FixHref}}" title="Steps to remove NOPASSWD for this account">how to fix &rarr;</a>{{end}}
+      {{if .FixHref}}<a class="fix" href="{{.FixHref}}">how to fix &rarr;</a>{{end}}
     </div>
 {{- end}}
   </div>
@@ -40,7 +40,7 @@
     <div class="card-head">
       <h2 id="h-cap">Kernel capture</h2>
       {{if or .CapturePaused .CaptureLost}}<span class="state-paused"><span class="okdot bad"></span>{{.CaptureState}}</span>{{else if .CaptureOn}}<span class="state-ok"><span class="okdot{{if .CaptureWarn}} warn{{end}}"></span>{{.CaptureState}}</span>{{else}}<span class="state-off">{{.CaptureState}}</span>{{end}}
-      <span class="hint">{{if .CaptureOn}}what the kernel reports about the agent{{else}}no kernel collector started{{end}}</span>
+      {{if not .CaptureOn}}<span class="hint">no kernel collector started</span>{{end}}
     </div>
     <div class="tiles">
 {{- range .Capture}}
@@ -80,7 +80,7 @@
   <section class="card" aria-labelledby="h-ingest">
     <div class="card-head">
       <h2 id="h-ingest">Ingest</h2>
-      <span class="hint">agents' own logs</span>
+      <span class="hint">agents' logs</span>
     </div>
     <ul class="ingest">
       <li class="irow head" aria-hidden="true">

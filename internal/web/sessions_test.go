@@ -209,7 +209,7 @@ func TestHeaderNavMarksTheCurrentPage(t *testing.T) {
 		}
 		// the home icon carries its name in aria-label; the other pages are text links
 		marked := regexp.MustCompile(`<a (?:class="(?:icon-btn|ic)" )?href="/[a-z]*" aria-current="page"(?: aria-label="Dashboard")?[^>]*>(?:<svg.*?</svg>)?\s*([A-Za-z]*)`).FindStringSubmatch(body)
-		home := strings.Contains(body, `<a class="icon-btn" href="/" aria-current="page" aria-label="Dashboard"`)
+		home := strings.Contains(body, `<a class="icon-btn" href="/" aria-current="page" aria-label="Dashboard`) // "Dashboard: 1 warning" when there is one
 		switch {
 		case current == "Dashboard" && !home, current != "Dashboard" && home:
 			t.Errorf("%s: home icon marked current = %v, want %v", path, home, current == "Dashboard")

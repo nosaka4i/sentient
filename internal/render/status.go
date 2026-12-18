@@ -53,7 +53,7 @@ func Status(w io.Writer, st *query.Status, now time.Time, tty bool) error {
 		p.line(fmt.Sprintf("History from %s (%s)", Date(st.HistoryBegins, now), Ago(st.HistoryBegins, now)))
 	}
 	if st.UnknownRecords > 0 {
-		p.line(fmt.Sprintf("warning: %d agent log records of unknown type were stored uninterpreted (see the sentientd log)", st.UnknownRecords))
+		p.line(fmt.Sprintf("note: %d agent log records of a type sentient does not interpret yet were stored as they are", st.UnknownRecords))
 	}
 
 	p.line("")

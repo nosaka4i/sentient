@@ -30,9 +30,10 @@ func HistoryBegins(ctx context.Context, db *sql.DB) (time.Time, error) {
 	return dbtime.Parse(begins.String)
 }
 
-// IngestStats returns each adapter's progress: its newest record, files
-// tracked and unknown records. Records that can't be tied to a session
-// (unparsable lines) count under the only adapter there is so far.
+// IngestStats returns each adapter's progress: its newest record and files
+// tracked. The count of unknown records is not here: the ingester counts them
+// as it reads (a count of sentient's own reading, not part of the evidence),
+// and the daemon adds it.
 func IngestStats(ctx context.Context, db *sql.DB) ([]health.IngestAgent, error) {
 	byAgent := map[string]*health.IngestAgent{}
 	for _, a := range Adapters {
@@ -64,26 +65,6 @@ func IngestStats(ctx context.Context, db *sql.DB) ([]health.IngestAgent, error) 
 			}
 			get(agent).LastRecord = t
 		}
-	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-
-	rows, err = db.QueryContext(ctx, `
-SELECT COALESCE(s.agent, ?), COUNT(*) FROM raw_log_records r LEFT JOIN sessions s ON s.id = r.session_id
-WHERE r.unknown = 1 GROUP BY 1`, Adapters[0].Agent)
-	if err != nil {
-		return nil, fmt.Errorf("ingest unknown: %w", err)
-	}
-	for rows.Next() {
-		var agent string
-		var n int64
-		if err := rows.Scan(&agent, &n); err != nil {
-			rows.Close()
-			return nil, err
-		}
-		get(agent).Unknown = n
 	}
 	rows.Close()
 	if err := rows.Err(); err != nil {

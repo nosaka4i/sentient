@@ -52,19 +52,23 @@ type Collector struct {
 	Since      time.Time
 	LastError  string
 	Reconnects int64
-	LastEvent  time.Time // this run
-	PerMinute  float64
+
+	// Silent is why a connected collector is not reporting (the capture check
+	// failed, docs/canary.md); empty when it is. SilentSince is when it last did.
+	Silent      string
+	SilentSince time.Time
+
+	LastEvent time.Time // this run
+	PerMinute float64
 
 	QueueWaiting, QueueSize int   // sentient's own write queue
 	Lost                    int64 // dropped by that queue since start
 
 	// From the database.
-	Stored         int64     // kernel events stored
-	FirstEvent     time.Time // the oldest of them
-	Processes      int64     // processes tracked, all time
-	AgentProcesses int64     // of those, attributed to an agent session
-	Gaps           int64     // gaps in kernel coverage, all time
-	Latest         GapNote   // the most recent gap
+	Stored     int64     // kernel events stored
+	FirstEvent time.Time // the oldest of them
+	Gaps       int64     // gaps in kernel coverage, all time
+	Latest     GapNote   // the most recent gap
 }
 
 // StoppedReason is the reason of the gap sentientd writes for the time it was
@@ -138,7 +142,7 @@ type IngestAgent struct {
 	Agent      string
 	LastRecord time.Time // newest record's own timestamp (zero if none)
 	Files      int64     // transcript files tracked
-	Unknown    int64     // records of unknown type or unparsable lines
+	Unknown    int64     // records of unknown type or unparsable lines, read since sentientd started
 }
 
 // Integrity is the hash-chain check of the agent log records and the kernel
@@ -189,8 +193,25 @@ type Sudo struct {
 	Passwordless []string // accounts that can sudo without a password
 }
 
-// Warnings lists the problems worth showing at the top of the page.
+// Warnings lists findings about the agents being watched (an agent account
+// that can become root). Health does not show them: the dashboard and
+// /warnings do, beside the alerts.
 func (r *Report) Warnings() []Warning {
+	var w []Warning
+	for _, u := range r.Sudo.Passwordless {
+		w = append(w, Warning{
+			What:    "Agent account '" + u + "' has passwordless sudo",
+			Account: u,
+			Why:     "An agent running as this user can become root and stop or tamper with sentientd and its records.",
+			FixHref: "https://github.com/nosaka4i/sentient#passwordless-sudo",
+		})
+	}
+	return w
+}
+
+// Problems lists what is wrong with sentient itself (capture, integrity, disk,
+// policy): the Health page's concern, not a finding about the agents.
+func (r *Report) Problems() []Warning {
 	var w []Warning
 	if r.CatchingUp {
 		w = append(w, Warning{
@@ -210,6 +231,14 @@ func (r *Report) Warnings() []Warning {
 			Why:  why + " sentientd keeps retrying and records this time as a gap.",
 		})
 	}
+	if c := r.Collector; c.On && c.State == "connected" && c.Silent != "" {
+		w = append(w, Warning{Critical: true, Headline: "Kernel capture not working",
+			What: c.System + " is connected but not reporting",
+			Why: "A test file sentientd opened was never reported, so nothing the agent did since " +
+				c.SilentSince.Local().Format("15:04:05") + " is recorded by the kernel. Usual causes: the Tetragon policy is missing or stale " +
+				"(run sen policy --check), Tetragon is stuck, or it is losing events. This time is recorded as a gap and clears when capture works again.",
+		})
+	}
 	if r.Integrity.CheckedAt.After(time.Time{}) && !r.Integrity.OK {
 		why := "A stored agent log record was changed or removed after it was written."
 		switch {
@@ -223,24 +252,9 @@ func (r *Report) Warnings() []Warning {
 			Why:  why,
 		})
 	}
-	for _, u := range r.Sudo.Passwordless {
-		w = append(w, Warning{
-			What:    "Agent account '" + u + "' has passwordless sudo",
-			Account: u,
-			Why:     "An agent running as this user can become root and stop or tamper with sentientd and its records.",
-			FixHref: "https://github.com/nosaka4i/sentient#passwordless-sudo",
-		})
-	}
-	var unknown int64
-	for _, a := range r.Ingest {
-		unknown += a.Unknown
-	}
-	if unknown > 0 {
-		w = append(w, Warning{
-			What: plural(unknown, "agent log record") + " of unknown type",
-			Why:  "Stored verbatim but not interpreted; the agent's log format may have changed. See the sentientd log.",
-		})
-	}
+	// Records of types sentient does not interpret yet are not a warning: agents
+	// keep adding types, and every one is stored verbatim. The Agents tile shows
+	// the count.
 	if c := r.Capture; c.Enabled && c.PolicyKnown && c.PolicyLevel != c.Level {
 		w = append(w, Warning{
 			What: "The Tetragon policy records at " + c.PolicyLevel + ", sentientd is set to " + c.Level,
@@ -282,6 +296,14 @@ type Warning struct {
 	Account  string // set for sudo warnings
 	Why      string
 	FixHref  string
+}
+
+// Text is the one line that says what the warning is.
+func (w Warning) Text() string {
+	if w.Account != "" {
+		return "Agent account '" + w.Account + "' has passwordless sudo"
+	}
+	return w.What
 }
 
 func plural(n int64, word string) string {

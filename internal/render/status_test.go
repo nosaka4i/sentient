@@ -118,7 +118,7 @@ func TestStatusEmptyAndWarning(t *testing.T) {
 	out := b.String()
 	for _, want := range []string{
 		"History: nothing recorded yet\n",
-		"warning: 3 agent log records of unknown type",
+		"note: 3 agent log records of a type sentient does not interpret yet",
 		"LAST 24H\nno activity yet\n",
 		"PROMPTS (0)\nno prompts yet\n",
 	} {

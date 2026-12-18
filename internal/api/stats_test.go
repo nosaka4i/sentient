@@ -119,7 +119,7 @@ func TestHealthOverSocket(t *testing.T) {
 		Collector: health.Collector{On: true, System: "Tetragon", Platform: "eBPF on Linux", DetailLabel: "socket", Detail: "unix:///t.sock",
 			Version: "1.7.1", State: "connected", Since: time.Date(2026, 10, 17, 4, 5, 0, 0, time.UTC), LastError: "x", Reconnects: 2,
 			LastEvent: time.Date(2026, 10, 17, 11, 59, 58, 0, time.UTC), PerMinute: 480, QueueWaiting: 3, QueueSize: 10000, Lost: 4,
-			Stored: 27716, FirstEvent: time.Date(2026, 10, 15, 4, 45, 0, 0, time.UTC), Processes: 1204, AgentProcesses: 312, Gaps: 2,
+			Stored: 27716, FirstEvent: time.Date(2026, 10, 15, 4, 45, 0, 0, time.UTC), Gaps: 2,
 			Latest: health.GapNote{Set: true, From: time.Date(2026, 10, 17, 9, 0, 0, 0, time.UTC), Open: true, Reason: "tetragon unreachable"}},
 		Capture: health.Capture{Enabled: true, Level: "essential", PolicyKnown: true, PolicyLevel: "complete",
 			PolicyFile: "/etc/tetragon/tetragon.tp.d/sentient.yaml", PolicyInstalled: time.Date(2026, 11, 2, 0, 59, 0, 0, time.UTC)},

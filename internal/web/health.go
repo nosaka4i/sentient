@@ -19,7 +19,7 @@ type healthPage struct {
 	page
 	OK       bool // no critical problem
 	Headline string
-	Warnings []health.Warning
+	Problems []health.Warning // what is wrong with sentient itself; findings about the agents are on /warnings
 	Checked  since
 
 	Capture       []htile
@@ -78,7 +78,7 @@ func (s *Server) health(w http.ResponseWriter, r *http.Request) {
 func newHealthPage(rep *health.Report, now time.Time) healthPage {
 	p := healthPage{
 		page:     page{Title: "health", Version: version.Version, Refresh: RefreshSeconds, Live: true, Nav: "health", Sub: true},
-		Warnings: rep.Warnings(),
+		Problems: rep.Problems(),
 		Checked:  since{ISO: iso(rep.CheckedAt, now), Date: render.Date(rep.CheckedAt, now)},
 		DataDir:  rep.Storage.DataDir,
 	}
@@ -87,7 +87,7 @@ func newHealthPage(rep *health.Report, now time.Time) healthPage {
 	}
 	p.OK = true
 	critical := ""
-	for _, w := range p.Warnings {
+	for _, w := range p.Problems {
 		if w.Critical {
 			p.OK = false
 			if critical == "" {
@@ -95,16 +95,18 @@ func newHealthPage(rep *health.Report, now time.Time) healthPage {
 			}
 		}
 	}
-	switch n := len(p.Warnings); {
+	// Health says whether sentient is up and sound. Findings about the agents
+	// (an account with passwordless sudo) are not its business: /warnings has them.
+	switch n := len(p.Problems); {
 	case !p.OK:
-		p.Headline = critical // the first critical warning says what the page's headline is
+		p.Headline = critical // the first critical problem names the page's headline
 		if p.Headline == "" {
 			p.Headline = "Needs attention"
 		}
 	case n == 1:
-		p.Headline = "Running, with 1 warning" // not "normal": the line under it lists a warning
+		p.Headline = "Running, with 1 problem"
 	case n > 1:
-		p.Headline = fmt.Sprintf("Running, with %d warnings", n)
+		p.Headline = fmt.Sprintf("Running, with %d problems", n)
 	default:
 		p.Headline = "All systems normal"
 	}
@@ -202,6 +204,11 @@ func newHealthPage(rep *health.Report, now time.Time) healthPage {
 			chain.Num = fmt.Sprintf("Broken at record #%d", in.BadRecordID)
 		}
 		chain.Sum = "a stored record was changed or removed · last check " + render.Date(in.CheckedAt, now)
+	}
+	// A full check older than this start is the last run's, shown until this run's
+	// first finishes.
+	if !in.FullAt.IsZero() && in.FullAt.Before(rep.Daemon.Started) {
+		chain.Sum = "from before the restart · " + chain.Sum
 	}
 	p.Integrity = []htile{chain,
 		{Label: "monitor gaps", Num: "—", Sum: "no gap tracking yet (needs kernel capture)", Muted: true, Wide: true},

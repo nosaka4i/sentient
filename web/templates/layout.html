@@ -37,8 +37,9 @@
     {{if .Since}}<div class="since">History from <time datetime="{{.Since.ISO}}">{{.Since.Date}}</time> ({{.Since.Ago}})</div>{{end}}
     <div class="top-right">
       <nav class="nav" aria-label="Pages">
-        <a class="icon-btn" href="/"{{if eq .Nav "dashboard"}} aria-current="page"{{end}} aria-label="Dashboard" title="Dashboard">
+        <a class="icon-btn" href="/"{{if eq .Nav "dashboard"}} aria-current="page"{{end}} aria-label="{{if $alert}}{{$alert.DashLabel}}{{else}}Dashboard{{end}}" title="{{if $alert}}{{$alert.DashLabel}}{{else}}Dashboard{{end}}">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11.5l9-8 9 8"/><path d="M5 10.5v10h5v-6h4v6h5v-10"/></svg>
+          {{- if $alert}}{{if $alert.Warnings}}<span class="pip"></span>{{end}}{{end}}
         </a>
         <a class="ic" href="/sessions"{{if eq .Nav "sessions"}} aria-current="page"{{end}}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H8l-5 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>Sessions</a>
         <a class="ic" href="/prompts"{{if eq .Nav "prompts"}} aria-current="page"{{end}}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 17l6-6-6-6"/><path d="M12 19h8"/></svg>Prompts</a>
@@ -46,7 +47,7 @@
       </nav>
       <a class="icon-btn" href="/health"{{if eq .Nav "health"}} aria-current="page"{{end}} aria-label="{{if $alert}}{{$alert.Label}}{{else}}Health{{end}}" title="{{if $alert}}{{$alert.Label}}{{else}}Health: sentient's own status{{end}}">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
-        {{- if $alert}}{{if $alert.Warnings}}<span class="pip{{if $alert.Critical}} bad{{end}}"></span>{{end}}{{end}}
+        {{- if $alert}}{{if $alert.Problems}}<span class="pip{{if $alert.Critical}} bad{{end}}"></span>{{end}}{{end}}
       </a>
       {{if .Live}}<span class="live" title="New activity appears here as it happens"><span class="dot"></span>live</span>{{end}}
       <button class="icon-btn" id="theme" type="button" aria-label="Toggle light or dark theme" title="Toggle theme">

@@ -44,6 +44,17 @@ A broken chain logs `HASH CHAIN BROKEN: a raw log record was changed or removed`
 
 The hash chain tile says how many of each were checked ("2,000 agent log records and 913,452 kernel events checked") and when. A break turns it red ("Broken at kernel event #77", or both ids) and raises a critical warning that names what changed.
 
+## Across a restart
+
+The result of each full check is saved in the `integrity_state` table (migration 17): one row, rewritten in place after every full check, outside both chains and with no triggers. It is monitoring state, like `heartbeat`, not evidence.
+
+At the start sentientd reads it, and until its own first full check finishes (about four minutes on a database of 200,000 records and 1.2 million kernel events) the tile shows that result, marked "from before the restart", instead of "Not checked yet". The page tells it by the check being older than the start (`internal/web/health.go`); nothing extra crosses the API.
+
+- **A break is kept.** If the saved result says a chain was broken, the tile shows it broken after the restart until a full check says otherwise. A break found by the cheap check is saved at once, so a restart cannot make it disappear.
+- **A clean result is only kept by a full check.** The cheap check does not rewrite it.
+- **The saved position in the chain is not used.** The cheap check still waits for this run's first full check, because a position carried across a restart could not be told from one belonging to a replaced database, and would report a break that is not there.
+- **It is a hint, not proof.** Someone who can write to the database could forge the row; the hourly full check recomputes the chain from the first record and overwrites it.
+
 ## What it does not stop
 
 The chain is not keyed and its head is not kept anywhere outside the database. Someone who can edit the file, and who also recomputes every hash after the row they changed, passes the check. It catches naive edits and corruption, not a determined attacker with root. Closing that needs an anchor outside the database (signing or publishing the chain's head from time to time, or keying the hashes); not built.

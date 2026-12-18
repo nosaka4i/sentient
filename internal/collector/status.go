@@ -32,10 +32,13 @@ type Status struct {
 	lastErr   string
 	version   string
 	reconnect int64
-	events    int64
-	lastEvent time.Time
-	buckets   [rateSeconds]int64 // events per second, a ring keyed by unix second
-	bucketSec [rateSeconds]int64
+
+	silent      string    // why a connected source is not reporting; "" when it is
+	silentSince time.Time // when it last was
+	events      int64
+	lastEvent   time.Time
+	buckets     [rateSeconds]int64 // events per second, a ring keyed by unix second
+	bucketSec   [rateSeconds]int64
 }
 
 // Snapshot is a copy of a Status at one moment.
@@ -53,6 +56,9 @@ type Snapshot struct {
 	Events     int64     // events read since sentientd started
 	LastEvent  time.Time
 	PerMinute  float64 // events over the last minute
+
+	Silent      string    // the capture check failed: why; empty when it passes
+	SilentSince time.Time // when capture last worked
 }
 
 // NewStatus returns the status of a collector that starts connecting at now.
@@ -78,6 +84,18 @@ func (s *Status) SetState(st State, now time.Time, err string) {
 	if st == Connected {
 		s.lastErr = ""
 	}
+}
+
+// SetSilent records that the source is connected but not reporting what it
+// should (the capture check failed); reason "" says it is reporting again. since
+// is when it last was.
+func (s *Status) SetSilent(reason string, since time.Time) {
+	if s == nil {
+		return
+	}
+	s.mu.Lock()
+	s.silent, s.silentSince = reason, since
+	s.mu.Unlock()
 }
 
 // SetVersion records the source's own version.
@@ -121,5 +139,6 @@ func (s *Status) Snapshot(now time.Time) Snapshot {
 		System: s.system, Platform: s.platform, DetailLabel: s.detailLabel, Detail: s.detail, Version: s.version,
 		State: s.state, Since: s.since, LastError: s.lastErr, Reconnects: s.reconnect,
 		Events: s.events, LastEvent: s.lastEvent, PerMinute: float64(n),
+		Silent: s.silent, SilentSince: s.silentSince,
 	}
 }

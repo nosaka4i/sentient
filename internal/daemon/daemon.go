@@ -80,6 +80,9 @@ type Config struct {
 	// with (default policy.DefaultPolicyFile).
 	Verbosity  policy.Verbosity
 	PolicyFile string
+	// CanaryEvery is how often the Tetragon capture check runs (default a
+	// minute, docs/canary.md).
+	CanaryEvery time.Duration
 	// DiskHigh is the share of the data directory's filesystem that may be used
 	// before recording pauses (default DefaultDiskHigh); it resumes at DiskLow
 	// (default 5 points below DiskHigh). Like kubelet's image GC thresholds.
@@ -260,6 +263,7 @@ func Run(ctx context.Context, cfg Config) error {
 	mon := newMonitor(st, cfg, log)
 	mon.disk = guard
 	mon.status, mon.queue = kstatus, buffered
+	mon.unknown = ing.UnknownCounts
 	srv := api.NewServer(st.DB)
 	srv.SetReader(st.Read) // pages never wait for the writer's one connection
 	srv.SetHealth(mon.report)
@@ -287,7 +291,8 @@ func Run(ctx context.Context, cfg Config) error {
 			inner = &collector.CoalesceSink{Sink: buffered, Level: capt.level}
 			log.Info("kernel collector on", "collector", coll.Name(), "socket", cfg.EndpointSecurity)
 		} else {
-			coll = &tetragon.Collector{Addr: cfg.Tetragon, Agents: agents, Status: kstatus}
+			coll = &tetragon.Collector{Addr: cfg.Tetragon, Agents: agents, Status: kstatus,
+				Canary: &tetragon.Canary{Every: cfg.CanaryEvery}}
 			log.Info("kernel collector on", "collector", coll.Name(), "addr", cfg.Tetragon)
 		}
 		// The gate is outermost: while paused nothing reaches the filter or the queue.

@@ -156,8 +156,8 @@ func TestCheckFlagsTetragonNotRunning(t *testing.T) {
 	}
 }
 
-// Tetragon's own JSON export would keep a copy of every process's events.
-func TestCheckFlagsTetragonsJSONExportBeingOn(t *testing.T) {
+// The export being on is reported, not flagged: it holds nothing the gRPC socket does not offer.
+func TestCheckReportsTetragonsJSONExportBeingOn(t *testing.T) {
 	e := newEnv(t)
 	e.install(t, at(50))
 	fakeProc(t, e.proc, 10, 1, "tetragon", "/usr/local/bin/tetragon", 100)
@@ -166,7 +166,7 @@ func TestCheckFlagsTetragonsJSONExportBeingOn(t *testing.T) {
 	}
 	r := e.check()
 	l := lineFor(r, "export")
-	if r.OK() || len(l) != 1 || l[0].OK || !strings.Contains(l[0].Text, "/var/log/tetragon/tetragon.log") || !strings.Contains(l[0].Text, "echo -n | sudo tee") {
+	if !r.OK() || len(l) != 1 || !l[0].OK || !strings.Contains(l[0].Text, "export is on (/var/log/tetragon/tetragon.log)") {
 		t.Errorf("export = %+v", l)
 	}
 	// no setting file at all means no export

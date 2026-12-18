@@ -15,15 +15,19 @@ const alertTTL = 15 * time.Second
 const alertWait = 2 * time.Second
 
 // siteAlert is what every page shows of sentient's health: a banner while
-// recording is paused, and a dot on the Health icon while anything needs a look.
+// recording is paused, a dot on the Health icon while sentient has a problem
+// of its own, and a dot on the Dashboard icon while there is a warning about
+// the agents.
 type siteAlert struct {
-	Paused   bool
-	Used     int // percent of the disk used
-	ResumeAt int
-	Warnings int
-	Critical bool
-	Label    string // the Health icon's tooltip
-	at       time.Time
+	Paused    bool
+	Used      int // percent of the disk used
+	ResumeAt  int
+	Problems  int    // what is wrong with sentient itself (Health)
+	Critical  bool   // one of those is critical
+	Warnings  int    // findings about the agents (dashboard)
+	Label     string // the Health icon's tooltip
+	DashLabel string // the Dashboard icon's tooltip
+	at        time.Time
 }
 
 // alertFrom summarizes a health report for the layout; nil when there is
@@ -32,17 +36,21 @@ func alertFrom(rep *health.Report, now time.Time) *siteAlert {
 	if rep == nil {
 		return nil
 	}
-	a := &siteAlert{at: now, Label: "Health: sentient's own status"}
-	w := rep.Warnings()
-	a.Warnings = len(w)
-	for _, x := range w {
+	a := &siteAlert{at: now, Label: "Health: sentient's own status", DashLabel: "Dashboard"}
+	p := rep.Problems()
+	a.Problems = len(p)
+	for _, x := range p {
 		a.Critical = a.Critical || x.Critical
+	}
+	a.Warnings = len(rep.Warnings())
+	if a.Warnings > 0 {
+		a.DashLabel = "Dashboard: " + plural(int64(a.Warnings), "warning")
 	}
 	if s := rep.Storage; s.Paused {
 		a.Paused, a.Used, a.ResumeAt = true, s.UsedPct, s.LowPct
 		a.Label = "Health: recording paused"
-	} else if a.Warnings > 0 {
-		a.Label = "Health: " + plural(int64(a.Warnings), "warning")
+	} else if a.Problems > 0 {
+		a.Label = "Health: " + plural(int64(a.Problems), "problem")
 	}
 	return a
 }

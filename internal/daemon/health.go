@@ -19,7 +19,9 @@ import (
 	"time"
 
 	"github.com/nosaka4i/sentient/internal/collector"
+	"github.com/nosaka4i/sentient/internal/dbtime"
 	"github.com/nosaka4i/sentient/internal/health"
+	"github.com/nosaka4i/sentient/internal/ingest/claudecode"
 	"github.com/nosaka4i/sentient/internal/query"
 	"github.com/nosaka4i/sentient/internal/store"
 	"github.com/nosaka4i/sentient/internal/version"
@@ -43,6 +45,7 @@ type monitor struct {
 	dbWait  time.Duration           // how long the report waits for the database
 	status  *collector.Status       // the kernel collector's state; nil without one
 	queue   *collector.BufferedSink // its write queue
+	unknown func() map[string]int   // the ingester's count of records it did not understand, by type, since the start; nil in tests without one
 
 	cpu   *cpuSampler
 	integ *integrity
@@ -63,6 +66,7 @@ func newMonitor(st *store.Store, cfg Config, log *slog.Logger) *monitor {
 
 // run samples CPU and runs the periodic full integrity check.
 func (m *monitor) run(ctx context.Context) {
+	m.integ.restore(ctx)
 	go m.integ.loop(ctx)
 	t := time.NewTicker(cpuSampleEvery)
 	defer t.Stop()
@@ -132,7 +136,7 @@ func (m *monitor) collectorReport(now time.Time) health.Collector {
 	c := health.Collector{
 		On: true, System: s.System, Platform: s.Platform, DetailLabel: s.DetailLabel, Detail: s.Detail, Version: s.Version,
 		State: string(s.State), Since: s.Since, LastError: s.LastError, Reconnects: s.Reconnects,
-		LastEvent: s.LastEvent, PerMinute: s.PerMinute,
+		LastEvent: s.LastEvent, PerMinute: s.PerMinute, Silent: s.Silent, SilentSince: s.SilentSince,
 	}
 	if m.queue != nil {
 		c.QueueWaiting, c.QueueSize = m.queue.Queue()
@@ -150,6 +154,19 @@ func (m *monitor) fromDB(ctx context.Context, r *health.Report, now time.Time) (
 	}
 	if r.Ingest, err = query.IngestStats(ctx, m.st.Read); err != nil {
 		return err
+	}
+	// The ingester counts unknown records as it reads them, so this is a read of
+	// memory, not a count over the table. Only the Claude Code adapter exists so far.
+	if m.unknown != nil {
+		n := 0
+		for _, c := range m.unknown() {
+			n += c
+		}
+		for i := range r.Ingest {
+			if r.Ingest[i].Agent == claudecode.Agent {
+				r.Ingest[i].Unknown = int64(n)
+			}
+		}
 	}
 	if r.Agents, err = query.Agents(ctx, m.st.Read); err != nil {
 		return err
@@ -302,6 +319,48 @@ type integrity struct {
 	fullAt    time.Time
 	records   int64
 	bad       int64
+
+	// What the last run's final full check found, read at the start. It is shown
+	// (and says so) until this run's first full check finishes. Its position in the
+	// chain is not kept: the cheap check only resumes after a check of this run.
+	restored *health.Integrity
+}
+
+// restore reads the result the last run saved.
+func (i *integrity) restore(ctx context.Context) {
+	st, ok, err := i.st.IntegrityState(ctx)
+	if err != nil {
+		i.log.Warn("could not read the last integrity check result", "err", err)
+		return
+	}
+	if !ok {
+		return
+	}
+	checked, err1 := dbtime.Parse(st.CheckedAt)
+	full, err2 := dbtime.Parse(st.FullAt)
+	if err1 != nil || err2 != nil {
+		i.log.Warn("the saved integrity check result is unreadable; ignoring it", "checked_at", st.CheckedAt, "full_at", st.FullAt)
+		return
+	}
+	i.mu.Lock()
+	defer i.mu.Unlock()
+	i.restored = &health.Integrity{
+		CheckedAt: checked, FullAt: full, Records: st.Records, BadRecordID: st.BadRecordID,
+		KernelRecords: st.KernelRecords, BadKernelEventID: st.BadKernelEventID,
+		OK: st.BadRecordID == 0 && st.BadKernelEventID == 0,
+	}
+}
+
+// save keeps a finished check's result for the next start. A failure to write
+// is logged and nothing more: the check itself stands.
+func (i *integrity) save(ctx context.Context, checked, full time.Time, records, bad, krecords, kbad int64) {
+	err := i.st.SetIntegrityState(ctx, store.IntegrityState{
+		CheckedAt: dbtime.Format(checked), FullAt: dbtime.Format(full),
+		Records: records, BadRecordID: bad, KernelRecords: krecords, BadKernelEventID: kbad,
+	})
+	if err != nil && ctx.Err() == nil {
+		i.log.Warn("could not save the integrity check result", "err", err)
+	}
 }
 
 func (i *integrity) loop(ctx context.Context) {
@@ -360,6 +419,7 @@ func (i *integrity) full(ctx context.Context) {
 		}
 	}
 	now := i.now()
+	i.save(ctx, now, now, res.Checked, res.BadID, kres.Checked, kres.BadID)
 	i.mu.Lock()
 	defer i.mu.Unlock()
 	i.point, i.records, i.bad = res.Last, res.Checked, res.BadID
@@ -398,17 +458,30 @@ func (i *integrity) incremental(ctx context.Context) {
 		return
 	}
 	i.mu.Lock()
-	defer i.mu.Unlock()
 	i.point, i.bad = res.Last, res.BadID
 	i.kpoint, i.kbad = kres.Last, kres.BadID
 	i.records += res.Checked
 	i.krecords += kres.Checked
 	i.checkedAt = i.now()
+	checked, full, records, bad, krecords, kbad := i.checkedAt, i.fullAt, i.records, i.bad, i.krecords, i.kbad
+	i.mu.Unlock()
+	// A break found now is kept at once, so a restart does not forget it; a
+	// clean result is only kept by the next full check.
+	if bad != 0 || kbad != 0 {
+		i.save(ctx, checked, full, records, bad, krecords, kbad)
+	}
 }
 
 func (i *integrity) state() health.Integrity {
 	i.mu.Lock()
 	defer i.mu.Unlock()
+	if i.fullAt.IsZero() && i.restored != nil {
+		// this run has not finished a full check: show the last run's, which the
+		// page labels as from before the start
+		r := *i.restored
+		r.Interval = i.interval
+		return r
+	}
 	return health.Integrity{
 		CheckedAt: i.checkedAt, FullAt: i.fullAt, Records: i.records,
 		OK: i.bad == 0 && i.kbad == 0, BadRecordID: i.bad, KernelRecords: i.krecords, BadKernelEventID: i.kbad, Interval: i.interval,

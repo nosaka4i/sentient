@@ -34,6 +34,17 @@ var knownTypes = map[string]bool{
 	"artifact-comment-monitor":  true,
 	"fork-context-ref":          true,
 	"frame-link":                true,
+	// bookkeeping added by newer Claude Code versions (seen 2026-12-18): who
+	// owns the session, which request route and credential it used, the tool
+	// names on offer, and message ids sent or listed. None carries a prompt or
+	// a tool call.
+	"session-owner":        true,
+	"api-request-route":    true,
+	"tools-used":           true,
+	"data-flow-records":    true,
+	"data-flow-incomplete": true,
+	"call-started":         true,
+	"derived-from":         true,
 }
 
 // record is the subset of a transcript line the adapter reads.

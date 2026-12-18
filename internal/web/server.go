@@ -68,7 +68,7 @@ func New(src Source, socket string, log *slog.Logger) (*Server, error) {
 	}
 	home, _ := os.UserHomeDir()
 	s := &Server{src: src, socket: socket, now: time.Now, home: home, log: log, pages: map[string]*template.Template{}}
-	for _, page := range []string{"activity", "agent", "agents", "alert", "alerts", "dashboard", "health", "prompt", "prompts", "session", "sessions", "down"} {
+	for _, page := range []string{"activity", "agent", "agents", "alert", "alerts", "dashboard", "health", "prompt", "prompts", "session", "sessions", "warnings", "down"} {
 		notice := s.notice
 		if page == "down" {
 			// sentientd cannot be asked: the page says so itself
@@ -96,6 +96,7 @@ func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", s.dashboard)
 	mux.HandleFunc("GET /health", s.health)
+	mux.HandleFunc("GET /warnings", s.warnings)
 	mux.HandleFunc("GET /prompt/{id}", s.prompt)
 	mux.HandleFunc("GET /prompts", s.prompts)
 	mux.HandleFunc("GET /prompts/data", s.promptsData)
@@ -151,7 +152,10 @@ type dashboardPage struct {
 	page
 	AttentionCount                int // open alerts
 	Attention                     []alertRowView
-	AttentionMore                 int // open alerts beyond the rows listed
+	AttentionMore                 int              // open alerts beyond the rows listed
+	Warnings                      []health.Warning // the first few findings about the agents; their own card, apart from the alerts
+	WarningCount                  int
+	WarningsMore                  int
 	OpenHigh, OpenMedium, OpenLow int64
 	Tiles                         []tile
 	PromptsTotal                  int64
@@ -198,6 +202,15 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request) {
 			p.Attention = append(p.Attention, newAlertRow(a, now, s.home))
 		}
 		p.AttentionMore = max(p.AttentionCount-len(p.Attention), 0)
+	}
+	// Warnings are sentient's own state, not agent activity: when Health cannot
+	// answer the dashboard still shows the alerts.
+	if rep, err := s.src.Health(r.Context()); err == nil && rep != nil {
+		s.setAlert(rep)
+		all := rep.Warnings()
+		p.WarningCount = len(all)
+		p.Warnings = all[:min(len(all), warningRows)]
+		p.WarningsMore = len(all) - len(p.Warnings)
 	}
 	s.render(w, http.StatusOK, "dashboard", p)
 }

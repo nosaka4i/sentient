@@ -113,9 +113,11 @@ func Check(o CheckOptions) Report {
 		add("tetragon", true, "running since %s, policy loaded then", stamp(tetragon.start))
 	}
 
+	// Either setting is fine (decided 2026-12-07, docs/capture-without-pinning.md): the file is
+	// root-only and rotated, and it holds nothing the gRPC socket does not already offer. The line
+	// says which it is, so the owner of a shared machine can see what is kept.
 	if b, err := os.ReadFile(filepath.Join(o.ConfDir, "export-filename")); err == nil && strings.TrimSpace(string(b)) != "" {
-		add("export", false, "Tetragon's JSON export is on (%s). It keeps a copy of the file opens, writes and connections of every process, not just the agent's. Turn it off: echo -n | sudo tee %s, then restart Tetragon",
-			strings.TrimSpace(string(b)), filepath.Join(o.ConfDir, "export-filename"))
+		add("export", true, "Tetragon's JSON export is on (%s); it keeps recent events of every process, not just the agent's", strings.TrimSpace(string(b)))
 	} else {
 		add("export", true, "Tetragon's JSON export is off")
 	}

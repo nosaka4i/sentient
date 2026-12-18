@@ -51,6 +51,20 @@ func count(t *testing.T, st *store.Store, q string, args ...any) int {
 	return n
 }
 
+// The bookkeeping types newer Claude Code versions write (session owner,
+// request route, tool list, data-flow, call and derivation records) are
+// accounted for, so they stop counting as unknown; a type nobody has seen still does.
+func TestRecentBookkeepingTypesAreKnown(t *testing.T) {
+	for _, typ := range []string{"session-owner", "api-request-route", "tools-used", "data-flow-records", "data-flow-incomplete", "call-started", "derived-from"} {
+		if !knownTypes[typ] {
+			t.Errorf("%q is not a known record type", typ)
+		}
+	}
+	if knownTypes["brand-new-type"] {
+		t.Error("an unseen type is known")
+	}
+}
+
 func TestIngestFixture(t *testing.T) {
 	ctx := context.Background()
 	home := fixtureHome(t)

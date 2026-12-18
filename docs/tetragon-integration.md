@@ -78,7 +78,7 @@ interface.
   noise paths; `sys_kill` and `sys_tgkill` leave out signal 23 (SIGURG, the Go
   runtime preempting its own threads, 84% of a measured minute).
 - `sen policy --check` (built): the policy is installed and covers the home,
-  Tetragon started after the file last changed, and Tetragon's JSON export is off.
+  Tetragon started after the file last changed, and whether Tetragon's JSON export is on (reported, not an error).
 - `gaps.go`: poll Tetragon's loss counters and its pid/start time; any loss or
   restart is a `monitor gap`, and an unreachable Tetragon shows on Health.
 
@@ -220,17 +220,18 @@ ingester and the API server. Tetragon is installed and run on its own by its
 standard method, following Tetragon's own install docs; sentient does not
 install or configure it. What sentient relies on from that install: the gRPC
 socket (`unix:///var/run/tetragon/tetragon.sock` in a standard install, which
-`sentientd --tetragon` reads), and the JSON export turned off
-(`export-filename` empty in `/etc/tetragon/tetragon.conf.d/`): it saves disk, and
-with a policy that reports every process it would otherwise keep a copy of their
-events; `sen policy --check` says when it is on. The
+`sentientd --tetragon` reads). The JSON export (`export-filename` in
+`/etc/tetragon/tetragon.conf.d/`) may be on or off: sentient does not read it, and
+`sen policy --check` says which it is. On, with a policy that reports every process,
+it keeps their recent events (root-only, mode 600, 10 MB x 5 files rotated, so about
+60 MB at most); the gRPC socket offers the same data live. The
 policy is generated from the home directories, and `sen policy` prints it. It writes nothing and needs no
 privileges; the user installs it, e.g. `sen policy | sudo tee
 /etc/tetragon/tetragon.tp.d/sentient.yaml`, then restarts Tetragon (it does not
 reload a changed policy; seen 2026-10-22). `sentientd` never writes the policy
 and only reads the stream over gRPC. Packages (deb, rpm, Homebrew) can drop the
-file in place later. Tetragon's JSON export file is off: it wrote about 4.3 KB per event
-(5.6 MB in 71 s on a light session) and the collector doesn't need it.
+file in place later. Tetragon's JSON export file wrote about 4.3 KB per event
+(5.6 MB in 71 s on a light session); the collector doesn't need it.
 
 **When the policy changes.** The policy is installed once, and nothing about an
 agent changes it: an agent update, any agent, any version, needs no step. It only

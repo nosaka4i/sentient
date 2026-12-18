@@ -6,10 +6,10 @@ import (
 	"time"
 )
 
-func TestWarnings(t *testing.T) {
+func TestProblemsAndWarnings(t *testing.T) {
 	r := &Report{}
-	if w := r.Warnings(); len(w) != 0 {
-		t.Errorf("empty report warnings = %+v", w)
+	if p, w := r.Problems(), r.Warnings(); len(p) != 0 || len(w) != 0 {
+		t.Errorf("empty report: problems %+v, warnings %+v", p, w)
 	}
 
 	r = &Report{
@@ -18,31 +18,28 @@ func TestWarnings(t *testing.T) {
 		Ingest:    []IngestAgent{{Agent: "claude", Unknown: 1}},
 		Storage:   Storage{FreeBytes: 5, SizeBytes: 100, UsedPct: 95},
 	}
+	// what is wrong with sentient itself: Health's
+	p := r.Problems()
+	if len(p) != 2 { // the unknown record is not one of them
+		t.Fatalf("problems = %d: %+v", len(p), p)
+	}
+	if !p[0].Critical || p[0].What != "Hash chain broken" || p[0].Headline != "Integrity check failed" {
+		t.Errorf("first problem = %+v", p[0])
+	}
+	if p[1].What != "Disk filling up" || p[1].Critical {
+		t.Errorf("disk problem = %+v", p[1]) // not paused: only a warning sign, whatever the share
+	}
+	// what is true of the agents: the dashboard's
 	w := r.Warnings()
-	if len(w) != 5 {
-		t.Fatalf("warnings = %d: %+v", len(w), w)
-	}
-	if !w[0].Critical || w[0].What != "Hash chain broken" {
-		t.Errorf("first warning = %+v", w[0])
-	}
-	if w[1].Account != "ubuntu" || w[2].Account != "dev" || w[1].FixHref == "" {
-		t.Errorf("sudo warnings = %+v %+v", w[1], w[2])
-	}
-	if w[3].What != "1 agent log record of unknown type" {
-		t.Errorf("unknown warning = %q", w[3].What)
-	}
-	if w[4].What != "Disk filling up" || w[4].Critical {
-		t.Errorf("disk warning = %+v", w[4]) // not paused: only a warning, whatever the share
-	}
-	if w[0].Headline != "Integrity check failed" {
-		t.Errorf("hash chain headline = %q", w[0].Headline)
+	if len(w) != 2 || w[0].Account != "ubuntu" || w[1].Account != "dev" || w[0].FixHref == "" {
+		t.Errorf("warnings = %+v", w)
 	}
 
-	// A chain that hasn't been checked yet isn't broken.
+	// A chain that hasn't been checked yet isn't broken, and records of types
+	// sentient does not interpret yet are neither (agents add types).
 	r = &Report{Integrity: Integrity{OK: false}, Ingest: []IngestAgent{{Unknown: 2}, {Unknown: 3}}}
-	w = r.Warnings()
-	if len(w) != 1 || w[0].What != "5 agent log records of unknown type" {
-		t.Errorf("warnings = %+v", w)
+	if p, w := r.Problems(), r.Warnings(); len(p) != 0 || len(w) != 0 {
+		t.Errorf("problems %+v, warnings %+v", p, w)
 	}
 }
 
@@ -56,11 +53,11 @@ func TestCaptureWarnings(t *testing.T) {
 		"unknown":     {Enabled: true, Level: "essential"},
 		"capture off": {Level: "essential", PolicyKnown: true, PolicyLevel: "complete"},
 	} {
-		if w := (&Report{Capture: c}).Warnings(); len(w) != 0 {
+		if w := (&Report{Capture: c}).Problems(); len(w) != 0 {
 			t.Errorf("%s: warnings = %+v", name, w)
 		}
 	}
-	w := (&Report{Capture: policyAt("complete")}).Warnings()
+	w := (&Report{Capture: policyAt("complete")}).Problems()
 	if len(w) != 1 || w[0].Critical || w[0].What != "The Tetragon policy records at complete, sentientd is set to essential" ||
 		!strings.Contains(w[0].Why, "sen policy --verbosity essential") {
 		t.Errorf("mismatch warning = %+v", w)
@@ -81,25 +78,38 @@ func TestLostCollectorWarnsOnlyAfterTheGracePeriod(t *testing.T) {
 		"just under the grace":   lost(CollectorGrace-time.Second, true, "reconnecting"),
 		"no collector, no state": {CheckedAt: now},
 	} {
-		if w := r.Warnings(); len(w) != 0 {
+		if w := r.Problems(); len(w) != 0 {
 			t.Errorf("%s: warnings = %+v", name, w)
 		}
 	}
-	w := lost(CollectorGrace, true, "reconnecting").Warnings()
+	w := lost(CollectorGrace, true, "reconnecting").Problems()
 	if len(w) != 1 || !w[0].Critical || w[0].Headline != "Kernel capture lost" || w[0].What != "Tetragon is not reachable" ||
 		!strings.Contains(w[0].Why, "permission denied") || !strings.Contains(w[0].Why, "marked not compared") {
 		t.Fatalf("warnings = %+v", w)
 	}
 	r := lost(4*time.Minute, true, "reconnecting")
 	r.Collector.LastError = ""
-	if w := r.Warnings(); len(w) != 1 || strings.Contains(w[0].Why, "Last error") {
+	if w := r.Problems(); len(w) != 1 || strings.Contains(w[0].Why, "Last error") {
 		t.Errorf("no error text known: %+v", w)
+	}
+}
+
+func TestSilentCollectorWarnsWhileConnected(t *testing.T) {
+	now := time.Date(2026, 12, 7, 10, 0, 0, 0, time.UTC)
+	r := &Report{CheckedAt: now, Collector: Collector{On: true, System: "Tetragon", State: "connected"}}
+	if w := r.Problems(); len(w) != 0 {
+		t.Fatalf("warnings = %+v", w)
+	}
+	r.Collector.Silent, r.Collector.SilentSince = "no event", now.Add(-time.Minute)
+	w := r.Problems()
+	if len(w) != 1 || !w[0].Critical || w[0].Headline != "Kernel capture not working" || !strings.Contains(w[0].Why, "sen policy --check") {
+		t.Fatalf("warnings = %+v", w)
 	}
 }
 
 func TestDiskWarningsFollowTheUsedShare(t *testing.T) {
 	at := func(used int, high int, paused bool) []Warning {
-		return (&Report{Storage: Storage{SizeBytes: 100_000_000_000, UsedPct: used, HighPct: high, LowPct: max(high-5, 0), Paused: paused, DBBytes: 700_000_000}}).Warnings()
+		return (&Report{Storage: Storage{SizeBytes: 100_000_000_000, UsedPct: used, HighPct: high, LowPct: max(high-5, 0), Paused: paused, DBBytes: 700_000_000}}).Problems()
 	}
 	if w := at(69, 80, false); len(w) != 0 {
 		t.Errorf("69%% used: %+v", w)
@@ -130,7 +140,7 @@ func TestDiskWarningsFollowTheUsedShare(t *testing.T) {
 	if w := at(70, 0, false); len(w) != 1 || strings.Contains(w[0].Why, "pauses") {
 		t.Errorf("unknown threshold: %+v", w)
 	}
-	if w := (&Report{}).Warnings(); len(w) != 0 {
+	if w := (&Report{}).Problems(); len(w) != 0 {
 		t.Errorf("size unknown: %+v", w)
 	}
 }

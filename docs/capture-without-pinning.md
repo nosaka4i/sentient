@@ -72,6 +72,21 @@ the kernel by leaving out signal 23 on both kill hooks, which would remove about
 sample. Not measured: a heavy build or a busy network host (this was a normal minute; the
 file-open test with a build running gave 229 in 60 s).
 
+## Decision on the JSON export (owner, 2026-12-07)
+
+The export may be on or off. The file is root-only (mode 600) and rotated (10 MB x 5), and it holds nothing the
+gRPC socket does not already offer live; it only adds retention. `sen policy --check` reports the state and no
+longer flags it. Open question 6 above and its "turn the export off" step are superseded. The reason to turn it
+on is catching up the seconds sentientd is down (not built); see backlog `e1d1cfa`.
+
+## Decision on automation (owner, 2026-12-07)
+
+Rejected: sentientd loading or rewriting Tetragon policies itself when a new agent version appears. Sentient
+reads from Tetragon and does not change its configuration. Rerunning `sen policy` and restarting Tetragon per
+release is also out (Claude releases every other day or so). Option 2 stays; its exposure (every process's
+file, network and kill events reach Tetragon's gRPC stream, and its JSON export when on) is reduced, not
+removed: see backlog `280e624`. Network events carry the destination IP and port, not URLs.
+
 ## Why not the alternatives
 
 - **Keep the exact-path policy and warn when it is stale.** The warning exists

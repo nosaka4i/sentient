@@ -17,7 +17,7 @@ import (
 // ---- alerts: /alerts, /alert/{id}, and the dashboard's NEEDS ATTENTION ----
 
 // attentionRows is how many open alerts the dashboard lists.
-const attentionRows = 5
+const attentionRows = 3
 
 // alertRowView is one alert in a list.
 type alertRowView struct {

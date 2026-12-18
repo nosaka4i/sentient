@@ -12,7 +12,7 @@ func tetragonUp() health.Collector {
 	return health.Collector{On: true, System: "Tetragon", Platform: "eBPF on Linux", DetailLabel: "socket",
 		Detail: "unix:///var/run/tetragon/tetragon.sock", Version: "1.7.1", State: "connected",
 		Since: now.Add(-9 * time.Hour), LastEvent: now.Add(-2 * time.Second), PerMinute: 480, QueueSize: 10000,
-		Stored: 27716, FirstEvent: now.Add(-100 * time.Hour), Processes: 1204, AgentProcesses: 312, Gaps: 1,
+		Stored: 27716, FirstEvent: now.Add(-100 * time.Hour), Gaps: 1,
 		Latest: health.GapNote{Set: true, From: now.Add(-30 * time.Hour), To: now.Add(-30*time.Hour + time.Minute), Reason: "tetragon unreachable at unix:///x"}}
 }
 
@@ -48,9 +48,8 @@ func TestKernelCaptureCardWhenConnected(t *testing.T) {
 		`<span class="lbl"><b>capture system</b></span>`, `<span class="num txt">Tetragon <small>v1.7.1</small></span>`, `eBPF on Linux · capturing since `,
 		`<span class="num">27,716</span>`, `since `,
 		`<span class="num">2s <small>ago</small></span>`, `~480 / min now`,
-		`<span class="num">1,204</span>`, `all time · 312 belong to an agent`,
 		`own queue 0 of 10,000 · 0 reconnects`,
-		`<span class="lbl"><b>gaps</b> / kernel not recorded</span>`, `latest: tetragon unreachable at unix:///x · `,
+		`<span class="lbl"><b>gaps</b> / kernel not recorded</span>`, `tetragon unreachable at unix:///x · `,
 		`<span class="lbl"><b>socket</b></span>`, `unix:///var/run/tetragon/tetragon.sock`, `Tetragon&#39;s socket`,
 	)
 	wantNone(t, body, `not reachable`, `Kernel capture lost`, `warnstate`)
@@ -82,8 +81,9 @@ func TestKernelCaptureCardWhileReconnecting(t *testing.T) {
 		`not reachable for 4m`, `permission denied`, `retrying · the kernel is not recording the agent until it is back`,
 		`not connected since `, `<span class="num">4m <small>ago</small></span>`, `gap starts `,
 		`class="tile wide warnstate"`,
-		`Tetragon is not reachable`, `Kernel capture lost`,
+		`Kernel capture lost`,
 	)
+	wantAll(t, problemsBody(t, withCollector(away)), `Tetragon is not reachable`)
 	wantNone(t, body, `recording</span>`)
 
 	// inside the grace period (a routine restart): a quiet amber dot, no shading, no warning
@@ -95,7 +95,7 @@ func TestKernelCaptureCardWhileReconnecting(t *testing.T) {
 
 func TestKernelCaptureCardStartingUpAndNoEventsYet(t *testing.T) {
 	c := tetragonUp()
-	c.State, c.LastEvent, c.Stored, c.Processes, c.AgentProcesses, c.Gaps, c.Latest = "connecting", time.Time{}, 0, 0, 0, 0, health.GapNote{}
+	c.State, c.LastEvent, c.Stored, c.Gaps, c.Latest = "connecting", time.Time{}, 0, 0, health.GapNote{}
 	body := captureBody(t, withCollector(c))
 	wantAll(t, body, `<span class="state-ok"><span class="okdot"></span>connecting</span>`, `eBPF on Linux · connecting`,
 		`none since sentientd started`, `none yet`)
@@ -114,13 +114,18 @@ func TestKernelCaptureCardWordsTheGapSentientdWasStopped(t *testing.T) {
 	c := tetragonUp()
 	c.Latest = health.GapNote{Set: true, From: now.Add(-3 * time.Hour), To: now.Add(-3*time.Hour + 29*time.Minute), Reason: health.StoppedReason}
 	body := captureBody(t, withCollector(c))
-	wantAll(t, body, `latest: sentientd was stopped around `, ` · back `)
-	wantNone(t, body, `latest: sentientd was stopped ·`)
+	wantAll(t, body, `sentientd was down for 29m from `)
+	wantNone(t, body, `latest:`, `sentientd was stopped ·`, `back `)
+	for d, want := range map[time.Duration]string{400 * time.Millisecond: "under 1s", 3 * time.Second: "3s", 2*time.Hour + 5*time.Minute: "2h 5m", 27 * time.Hour: "1d 3h"} {
+		if got := downFor(d); got != want {
+			t.Errorf("downFor(%v) = %q, want %q", d, got, want)
+		}
+	}
 
 	// still open (it should not be, but a reader must not be told it is back)
 	c.Latest.Open = true
 	body = captureBody(t, withCollector(c))
-	wantAll(t, body, `latest: sentientd was stopped · since `, `still open`)
+	wantAll(t, body, `sentientd was stopped · since `, `still open`)
 	wantNone(t, body, `around `)
 }
 
@@ -136,12 +141,15 @@ func TestKernelCaptureCardWhileTheDatabaseIsBusy(t *testing.T) {
 	body := captureBody(t, func(r *health.Report) {
 		withCollector(tetragonUp())(r)
 		r.CatchingUp = true
-		r.Collector.Stored, r.Collector.Processes, r.Collector.Gaps, r.Collector.Latest = 0, 0, 0, health.GapNote{}
+		r.Collector.Stored, r.Collector.Gaps, r.Collector.Latest = 0, 0, health.GapNote{}
 	})
-	if n := strings.Count(body, `still counting`); n != 3 {
-		t.Errorf("%d tiles say they are still counting, want 3 (events, processes, gaps)", n)
+	if n := strings.Count(body, `still counting`); n != 2 {
+		t.Errorf("%d tiles say they are still counting, want 2 (events, gaps)", n)
 	}
-	wantAll(t, body, `processing logs since the last startup`)
+	wantAll(t, problemsBody(t, func(r *health.Report) {
+		withCollector(tetragonUp())(r)
+		r.CatchingUp = true
+	}), `processing logs since the last startup`)
 }
 
 func TestKernelCaptureCardPausedKeepsTheCollectorTiles(t *testing.T) {
