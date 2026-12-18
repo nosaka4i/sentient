@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>Getting started — Sentient docs</title>
-<meta name="description" content="Install and set up Sentient, the open source monitor for coding agents: architecture, supported platforms, building from source and installing the daemon." />
+<meta name="description" content="Install and set up Sentient, the open source monitor for AI agents: architecture, supported platforms, building from source and installing the daemon." />
 <link rel="icon" type="image/svg+xml" href="../favicon.svg" />
 <link rel="stylesheet" href="../assets/site.css" />
 <link rel="canonical" href="https://nosaka.ai/sentient/docs/" />
@@ -42,7 +42,7 @@
 
   <main class="content">
     <h1 id="start">Getting started</h1>
-    <p class="lede">Sentient monitors coding agent activity on your machine. It has two parts: <code>sentientd</code>, a monitor that runs as root, and <code>sen</code>, the CLI you use to see what happened.</p>
+    <p class="lede">Sentient monitors AI agent activity on your machine, starting with coding agents. It has two parts: <code>sentientd</code>, a monitor that runs as root, and <code>sen</code>, the CLI you use to see what happened.</p>
     <p>The quickest path on Linux:</p>
 <pre><code><span class="c"># 1. download a release, or build from source (below)</span>
 <span class="c"># 2. install and start the daemon</span>
@@ -200,7 +200,7 @@ sudo ln -s /opt/sentient/bin/sen /usr/local/bin/sen</code></pre>
     <p>By default <code>sentientd</code> reads <code>~/.claude/projects</code> for <code>/root</code> and every home under <code>/home</code>. To limit it, pass <code>--home</code> in the unit file.</p>
 
     <h2 id="sudo">Recommended setup</h2>
-    <p>Run coding agents in an account without root or passwordless <code>sudo</code>. <code>sentientd</code> runs as root, so an agent in a regular account can't stop it or edit its records. If the agent's account has passwordless <code>sudo</code>, the dashboard's <code>/health</code> page warns about it. To remove it:</p>
+    <p>Run agents in an account without root or passwordless <code>sudo</code>. <code>sentientd</code> runs as root, so an agent in a regular account can't stop it or edit its records. If the agent's account has passwordless <code>sudo</code>, the dashboard's <code>/health</code> page warns about it. To remove it:</p>
 <pre><code>sudo grep -rn NOPASSWD /etc/sudoers /etc/sudoers.d/   <span class="c"># find the rule</span>
 sudo visudo -f /etc/sudoers.d/&lt;file&gt;                  <span class="c"># remove NOPASSWD</span>
 sudo -l -U &lt;account&gt;                                  <span class="c"># check: no NOPASSWD left</span></code></pre>
