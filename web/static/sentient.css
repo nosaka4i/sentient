@@ -322,7 +322,6 @@ a.tile:hover .sevbar span, a.tile:hover .running-dot { background: currentColor;
 .tile .stretch:focus-visible { outline: none; }
 .tile .sublink { position: relative; z-index: 1; }
 .tile .sublink:hover, .tile .sublink:focus-visible { text-decoration: underline; }
-/* not set up yet (kernel capture, shadow repo, retention) */
 .tile.muted .num { color: var(--text-3); }
 .card.muted .card-head h2 { color: var(--text-3); }
 

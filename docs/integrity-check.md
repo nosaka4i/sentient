@@ -46,7 +46,7 @@ The hash chain tile says how many of each were checked ("2,000 agent log records
 
 ## Across a restart
 
-The result of each full check is saved in the `integrity_state` table (migration 17): one row, rewritten in place after every full check, outside both chains and with no triggers. It is monitoring state, like `heartbeat`, not evidence.
+The result of each full check is saved in the `meta` table under the keys `integrity.*` (migration 17 made it a table of its own, `integrity_state`; migration 19 moved it into `meta`): rewritten in place after every full check, outside both chains and with no triggers. It is monitoring state, like `heartbeat`, not evidence.
 
 At the start sentientd reads it, and until its own first full check finishes (about four minutes on a database of 200,000 records and 1.2 million kernel events) the tile shows that result, marked "from before the restart", instead of "Not checked yet". The page tells it by the check being older than the start (`internal/web/health.go`); nothing extra crosses the API.
 

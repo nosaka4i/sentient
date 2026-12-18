@@ -348,6 +348,54 @@ func TestStorageSizesAreMeasuredAfterTheFullCheck(t *testing.T) {
 	}
 }
 
+// The last measured sizes are shown after a restart, with their own age, until
+// this run's measure replaces them; an unreadable saved value is ignored.
+func TestStorageSizesSurviveARestart(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	st, err := store.Open(ctx, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	clock := time.Date(2026, 12, 18, 9, 0, 0, 0, time.UTC)
+	first := &sizer{st: st, now: func() time.Time { return clock }, log: quiet}
+	first.measure(ctx)
+	k, l, at := first.get()
+	if at.IsZero() || k == 0 || l == 0 {
+		t.Fatalf("measure: %d %d %v", k, l, at)
+	}
+	st.Close()
+
+	st, err = store.Open(ctx, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	clock = clock.Add(20 * time.Minute)
+	second := &sizer{st: st, now: func() time.Time { return clock }, log: quiet}
+	if _, _, at := second.get(); !at.IsZero() {
+		t.Fatalf("before restore: %v", at)
+	}
+	second.restore(ctx)
+	if k2, l2, at2 := second.get(); k2 != k || l2 != l || !at2.Equal(at) {
+		t.Fatalf("restored %d %d %v, want %d %d %v", k2, l2, at2, k, l, at)
+	}
+
+	// an unreadable value is ignored, and a measure of this run wins over a restore
+	st.SetMeta(ctx, map[string]string{"storage.agent_log_bytes": "lots"}, clock)
+	third := &sizer{st: st, now: func() time.Time { return clock }, log: quiet}
+	third.restore(ctx)
+	if _, _, at := third.get(); !at.IsZero() {
+		t.Errorf("restored an unreadable value: %v", at)
+	}
+	third.measure(ctx)
+	_, _, newer := third.get()
+	third.restore(ctx)
+	if _, _, at := third.get(); !at.Equal(newer) {
+		t.Errorf("restore replaced this run's measure: %v", at)
+	}
+}
+
 func TestIntegrityResultSurvivesARestart(t *testing.T) {
 	ctx := context.Background()
 	dir := t.TempDir()
@@ -406,7 +454,7 @@ func TestIntegrityResultSurvivesARestart(t *testing.T) {
 	}
 
 	// an unreadable saved time is ignored, not fatal
-	st.DB.Exec(`UPDATE integrity_state SET full_at = 'garbage'`)
+	st.DB.Exec(`UPDATE meta SET value = 'garbage' WHERE key = 'integrity.full_at'`)
 	fourth := &integrity{st: st, now: time.Now, interval: time.Hour, log: quiet}
 	fourth.restore(ctx)
 	if s := fourth.state(); !s.CheckedAt.IsZero() {

@@ -71,6 +71,7 @@ func newMonitor(st *store.Store, cfg Config, log *slog.Logger) *monitor {
 // run samples CPU and runs the periodic full integrity check.
 func (m *monitor) run(ctx context.Context) {
 	m.integ.restore(ctx)
+	m.sizes.restore(ctx)
 	go m.integ.loop(ctx)
 	t := time.NewTicker(cpuSampleEvery)
 	defer t.Stop()
@@ -203,14 +204,51 @@ type sizer struct {
 	at     time.Time
 }
 
+// The sizes are kept in meta so the next start shows them, with their age, while
+// its own first measure waits for the first full check.
+const (
+	metaKernelBytes = "storage.kernel_event_bytes"
+	metaLogBytes    = "storage.agent_log_bytes"
+	metaMeasuredAt  = "storage.measured_at"
+)
+
+// restore reads the sizes the last run kept. A value that does not read is
+// ignored: the tiles then say not measured yet.
+func (z *sizer) restore(ctx context.Context) {
+	kv, err := z.st.MetaPrefix(ctx, "storage.")
+	if err != nil {
+		z.log.Warn("could not read the last measured sizes", "err", err)
+		return
+	}
+	at, err1 := dbtime.Parse(kv[metaMeasuredAt])
+	kernel, err2 := strconv.ParseInt(kv[metaKernelBytes], 10, 64)
+	logs, err3 := strconv.ParseInt(kv[metaLogBytes], 10, 64)
+	if err1 != nil || err2 != nil || err3 != nil {
+		return
+	}
+	z.mu.Lock()
+	defer z.mu.Unlock()
+	if z.at.IsZero() { // this run's own measure is newer
+		z.kernel, z.logs, z.at = kernel, logs, at
+	}
+}
+
 func (z *sizer) measure(ctx context.Context) {
 	kernel, err := query.TableBytes(ctx, z.st.Read, "kernel_events")
 	if err == nil {
 		var logs int64
 		if logs, err = query.TableBytes(ctx, z.st.Read, "raw_log_records"); err == nil {
+			at := z.now()
 			z.mu.Lock()
-			z.kernel, z.logs, z.at = kernel, logs, z.now()
+			z.kernel, z.logs, z.at = kernel, logs, at
 			z.mu.Unlock()
+			err = z.st.SetMeta(ctx, map[string]string{
+				metaKernelBytes: strconv.FormatInt(kernel, 10), metaLogBytes: strconv.FormatInt(logs, 10),
+				metaMeasuredAt: dbtime.Format(at),
+			}, at)
+			if err != nil && ctx.Err() == nil {
+				z.log.Warn("could not save the measured sizes", "err", err) // the numbers stand; only a restart forgets them
+			}
 			return
 		}
 	}

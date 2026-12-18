@@ -383,6 +383,29 @@ CREATE TABLE integrity_state (
 	bad_kernel_event_id INTEGER NOT NULL DEFAULT 0
 );
 `,
+	// 18: meta, sentient's own small facts about itself that should outlive a
+	// restart (the sizes the Health page shows, for a start). Key and value, one
+	// row per key, rewritten in place: monitoring state, not evidence, so it is
+	// outside both chains and has no triggers. Keys are namespaced ("storage.").
+	`
+CREATE TABLE meta (
+	key        TEXT PRIMARY KEY,
+	value      TEXT NOT NULL,
+	updated_at TEXT NOT NULL
+);
+`,
+	// 19: the integrity result moves into meta (keys "integrity.*") and its own
+	// table goes. A one-time copy of the row, if there is one.
+	`
+INSERT INTO meta (key, value, updated_at)
+SELECT 'integrity.checked_at', checked_at, checked_at FROM integrity_state
+UNION ALL SELECT 'integrity.full_at', full_at, checked_at FROM integrity_state
+UNION ALL SELECT 'integrity.records', CAST(records AS TEXT), checked_at FROM integrity_state
+UNION ALL SELECT 'integrity.bad_record_id', CAST(bad_record_id AS TEXT), checked_at FROM integrity_state
+UNION ALL SELECT 'integrity.kernel_records', CAST(kernel_records AS TEXT), checked_at FROM integrity_state
+UNION ALL SELECT 'integrity.bad_kernel_event_id', CAST(bad_kernel_event_id AS TEXT), checked_at FROM integrity_state;
+DROP TABLE integrity_state;
+`,
 }
 
 // SchemaVersion is the version the code expects.
