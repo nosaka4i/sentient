@@ -9,8 +9,19 @@ let package = Package(
     products: [
         .library(name: "SentientCore", targets: ["SentientCore"]),
     ],
+    dependencies: [
+        .package(url: "https://github.com/groue/GRDB.swift.git", from: "7.0.0"),
+        // SHA-256 on Linux; on the Mac CryptoKit is used.
+        .package(url: "https://github.com/apple/swift-crypto.git", from: "3.0.0"),
+    ],
     targets: [
-        .target(name: "SentientCore"),
+        .target(
+            name: "SentientCore",
+            dependencies: [
+                .product(name: "GRDB", package: "GRDB.swift"),
+                .product(name: "Crypto", package: "swift-crypto", condition: .when(platforms: [.linux])),
+            ]
+        ),
         .testTarget(name: "SentientCoreTests", dependencies: ["SentientCore"]),
     ],
     swiftLanguageModes: [.v5]

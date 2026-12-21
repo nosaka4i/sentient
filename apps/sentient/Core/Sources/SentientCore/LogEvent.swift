@@ -1,7 +1,7 @@
 import Foundation
 
 /// Fields every record carries.
-public struct RecordMeta: Equatable {
+public struct RecordMeta: Equatable, Codable {
     public var uuid: String?
     public var sessionId: String?
     public var timestamp: Date?
@@ -37,7 +37,7 @@ public enum LogEvent: Equatable {
     case malformed
 }
 
-public struct ToolCall: Equatable {
+public struct ToolCall: Equatable, Codable {
     /// Links the call to its result.
     public var id: String
     /// "Bash", "Edit", "Write", "Read", "WebFetch", or "mcp__<server>__<tool>".

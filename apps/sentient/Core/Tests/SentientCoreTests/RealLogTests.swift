@@ -19,10 +19,23 @@ final class RealLogTests: XCTestCase {
         var lines = 0
         var buffer = Data()
 
+        var mapper = ActionMapper()
+        var kinds: [String: Int] = [:]
+        var unmapped: [String: Int] = [:]   // first word of commands we gave no plain verb
+        func count(_ actions: [Action]) {
+            for a in actions {
+                kinds[a.kind.rawValue, default: 0] += 1
+                if a.kind == .ranCommand, let first = a.detail?.split(whereSeparator: { $0 == " " || $0 == "\n" }).first {
+                    unmapped[String(first), default: 0] += 1
+                }
+            }
+        }
+
         func handleLine(_ line: Data) {
             if line.isEmpty { return }
             lines += 1
             for e in ClaudeCodeParser.parse(line: line) {
+                count(mapper.feed(e))
                 switch e {
                 case .prompt: counts["prompt", default: 0] += 1
                 case let .toolCall(c, _): counts["toolCall", default: 0] += 1; tools[c.name, default: 0] += 1
@@ -47,6 +60,9 @@ final class RealLogTests: XCTestCase {
         }
         handleLine(buffer)
 
+        count(mapper.flush())
+        print("actions: \(kinds.sorted { $0.value > $1.value })")
+        print("commands with no plain verb, by first word: \(unmapped.sorted { $0.value > $1.value }.prefix(15))")
         print("lines: \(lines)  events: \(counts.sorted { $0.key < $1.key })  malformed: \(malformed)")
         print("tools: \(tools.sorted { $0.value > $1.value })")
         print("unknown types: \(unknownTypes)")
