@@ -1,6 +1,6 @@
 # sentient app: requirements
 
-**Status:** proposed requirements, not yet built. Distilled from the brainstorm in [lite.md](lite.md) (decisions and open questions live there), the first-run flow in [app-first-run.md](app-first-run.md) and the layout in [monorepo.md](monorepo.md). Mockup: `.mocks/app-main-01.html` (colors still to change). The design doc comes after this; no code before it. Open questions are at the end.
+**Status:** requirements agreed, not yet built; the spikes and the smaller questions at the end are still open and none blocks the design doc. Distilled from the brainstorm in [lite.md](lite.md) (decisions and open questions live there), the first-run flow in [app-first-run.md](app-first-run.md) and the layout in [monorepo.md](monorepo.md). Mockup: `.mocks/app-main-01.html` (colors still to change). The design doc comes after this; no code before it. Open questions are at the end.
 
 ## Context
 
@@ -33,6 +33,7 @@ sentient pro (this repo's Go product) shows what coding agents did and, with a k
 3. **Open source, and buildable from source** by anyone with Xcode (clone, open, build). No signing team ID, provisioning profile or personal bundle ID is committed; signing settings live in a local, gitignored file.
 4. **Local only.** No telemetry, no analytics, no account, and no network access (the app declares none).
 5. **Lives in the monorepo** at `apps/sentient/` (see monorepo.md).
+5a. **Per user, never across users.** Each macOS user runs their own copy with their own data and sees only their own agents' activity, never another user's. The sandbox enforces this; there is no cross-user view in the app. A view across users or machines belongs to sentient enterprise, which would collect what each Mac pushes.
 
 ### Connecting agents (first run)
 
@@ -46,8 +47,8 @@ sentient pro (this repo's Go product) shows what coding agents did and, with a k
 ### Reading agent logs
 
 11. **Agents, in order:** Claude Code first, then Claude Desktop, then Codex. Adding an agent is one new parser; nothing else in the app changes.
-12. **Incremental and restart-safe.** The app remembers its position per log file, reads only what was appended, and survives being closed for days. It follows live logs while open (file watching).
-13. **Keep our own copy.** Each record is stored as the original log line plus its source file, position and a SHA-256 of the line, so history survives the agent deleting its logs and so a later import into sentient pro is possible. No integrity chain in the first version.
+12. **Incremental and restart-safe.** The app remembers its position per log file, reads only what was appended, and survives being closed for days. It follows live logs while open (file watching). Seen on the user's Mac (2026-12-21, 19 real session files in 3 projects): a single session file can be 36 MB (another 5 MB), so a file is read in a stream and never loaded whole; subagent logs sit in `<session-id>/subagents/agent-*.jsonl` and belong to the parent session; the project folder name is a lossy encoding of the path (slashes and dots become dashes), so the project and folder come from the `cwd` in the records, not from the folder name.
+13. **Keep our own copy.** Each record is stored as the original log line plus its source file, position, a SHA-256 of the line and the time the app first read it (capture time, the best provenance a log-only app can give an import), so history survives the agent deleting its logs and so a later import into sentient pro is possible. No integrity chain in the first version.
 14. **Unknown records are counted, not dropped,** so a new agent version that adds record types is noticed.
 15. **The boundary is the agent's actions on the user's behalf, wherever they land:** files, commands, local apps, local MCP servers, and remote connectors (email, calendar, chat). We see them if the agent's own log records the tool call. The provider's cloud processing is out.
 16. **Durations.** Each prompt shows how long it took (for Claude Code, from its `turn_duration` records; otherwise from timestamps).
@@ -76,18 +77,29 @@ sentient pro (this repo's Go product) shows what coding agents did and, with a k
 26. **Tests.** The log reader, the action mapping, the tier rules and the store are unit-tested against real log samples (copied from `~/.claude`), including an unknown-record case and a log that ends mid-line.
 27. **Copy is for a person with no technical background.** No file system jargon, no "MCP", no "tool call" on the main screens.
 
-## Open questions
+## Decided since the first draft
 
 * **Settings, "add a connector" means add a connector to monitor** (decided). sentient never installs or configures a connector for an agent. Supported connectors are added to the list automatically when first seen in an agent's log (decided); Settings can turn one off.
-* **Unsupported connectors (decided, wording open):** a connector we do not support yet still appears, under the heading **"Other connectors"** with the subtitle "basic details only" ("unsupported" reads as broken to a non-technical user), as "used <name>" with the exact details one click away. It does not feed the tiles. Hiding it would be dishonest in a product about showing what happened.
-* **The default of the Prompts | Sessions toggle:** which one opens first (probably Prompts)? A prompt that runs for hours is still one card; the session row is the answer for the big picture.
-* **The final tile set,** and which tiles are core versus appearing only when they happen.
-* **Claude Desktop:** where it keeps a record of what it did (`~/Library/Logs/Claude` for MCP; anything for its other actions) and its connector naming. To check on a Mac.
-* **ChatGPT desktop (`com.openai.chat`):** is there any local, readable record of actions, or is it only an encrypted conversation store? It needs a local log-like file to be viable.
-* **Mac spikes before committing the design:** the sandbox allows the Launch Services lookup; security-scoped bookmarks and file watching behave on the real log folders; FTS5 is available in the system SQLite; whether the read-only home-relative exception is granted.
+* **Unsupported connectors (decided, including the "Other connectors" wording):** a connector we do not support yet still appears, under the heading **"Other connectors"** with the subtitle "basic details only" ("unsupported" reads as broken to a non-technical user), as "used <name>" with the exact details one click away. It does not feed the tiles. Hiding it would be dishonest in a product about showing what happened.
+* **User and machine identity in the data model (decided):** so a later push to a central place needs no migration of every table, each record carries a user id and a machine id from the start (a couple of fields, hidden in the UI). How the ids are made (and kept stable, and private) is for the design.
+* **The Prompts | Sessions toggle opens on Prompts** (decided). A prompt that runs for hours is still one card; the session row is the answer for the big picture.
+## Open: needs a spike or a look on the Mac (not a decision)
+
+* **Claude Desktop:** where it keeps a record of what it did (`~/Library/Logs/Claude` for MCP; anything for its other actions) and its connector naming. Checked on the user's Mac (2026-12-21): `~/Library/Logs/Claude` holds only app diagnostics (`mcp.log` is empty), and `~/Library/Application Support/Claude` has `local-agent-mode-sessions`, `claude-code-sessions`, `claude-code` and `vm_bundles` folders that look like the agent records, but the app was never really used on that Mac (network access to Claude is blocked there), so they are nearly empty and the format is unverified. Real logs would have to come from a machine where Claude Desktop works. Until then, develop and test against Claude Code logs only. Claude Code itself did run on that Mac (`~/.claude` exists with `projects/`, `history.jsonl` and `sessions/`, last used Nov 17), connected to a local model, so there are real, small Claude Code logs on the Mac to test the app against; a local-model session should log like any other Claude Code session, with a different model name.
+* **ChatGPT desktop (`com.openai.chat`):** checked on the user's Mac (2026-12-21). Its local store is `~/Library/Application Support/com.openai.chat/conversations-v3-<account id>/`, 14 `.data` files, one per conversation, all written in the same seconds on Jul 15 (a sync of the cloud conversations, not live logging). A sample file has no recognizable header and its bytes look random (all 256 byte values in the first 4 KB): it is encrypted. Conversation text only, not actions. Conclusion: not viable, so ChatGPT desktop is out unless another readable local record turns up (the Logs, Containers and Group Containers folders were not listed).
+* **Mac checks (decided 2026-12-21: no separate spike; they are verified in the first build of the real app, since a failure would change a method, not stop the project):** the sandbox allows the Launch Services lookup; security-scoped bookmarks and file watching behave on the real log folders; FTS5 is available in the system SQLite; whether Apple grants the read-only home-relative exception (only learned at submission).
+
+## Open: can be settled during design or later, none blocks the design doc
+
+* **The final tile set,** and which tiles are core versus appearing only when they happen (a starting set is in requirement 19).
 * **Sensitive places:** the default list, and whether the user can mark a folder as "tell me about anything here".
+* **The first supported connector set** (candidates in requirement 17).
 * **Colors and visual design** (the mock is a placeholder).
 * **Release and versioning on the App Store,** and whether to also offer a notarized download later.
+
+## Risks
+
+* **Dependence on the agents' local log files.** The app reads files other products write. If an agent encrypts or moves its logs (ChatGPT desktop already encrypts its store), the app stops working for that agent. Claude Code's plain JSONL is what `--resume` and a whole tool ecosystem rely on, so encrypting it is unlikely soon; changed formats and new record types are far more likely, which is why unknown records are counted and shown (requirement 14). Mitigations: support several agents, not one; keep the original lines (requirement 13) so history survives a format change; sentient pro does not depend on agent logs (kernel capture). Escape hatch if an agent ever hides its logs: its official hooks or OpenTelemetry export, but those mean configuring the agent, which this product has decided never to do, so using them would reopen that decision.
 
 ## Related
 

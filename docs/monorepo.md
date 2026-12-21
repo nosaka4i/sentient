@@ -31,6 +31,10 @@ sentient/
 
 Too early to tell; nothing is decided. Two shapes: enterprise as a layer on top of many pros, or enterprise sharing certain code with pro. The user's leaning on efficiency: each computer processes its own data and pushes the results to a central server, which points at the first shape (each machine runs pro; the server collects). Related backlog: `f8cabac` (a central server over many users). One practical note for later: Go's `internal/` rule means code under `pro/internal` cannot be imported from a different module, so sharing code would mean moving it to a shared module (or putting enterprise in the same module). Decide when enterprise is designed. Agreed approach if sharing is needed: pull the common packages out of `pro/internal` into their own module in a new top-level folder of the monorepo, and have pro and enterprise import it (mostly an import-path rename, like the move to `pro/`).
 
+## open: license and charging a fee
+
+The earlier decision was that the whole repo is open source. Concern raised: open sourcing sentient pro might prevent charging a fee later. Facts to decide with: the repo is MIT and v0.0.3 and v0.1.0 are already public (those stay MIT); the owner can relicense future versions only while there are no outside contributors without a CLA, so decide before taking pull requests. Ways to charge while open: paid App Store build and prebuilt signed binaries, open core (enterprise closed), support or hosting, or a source-available license such as BSL. Not decided; not legal advice.
+
 ## not yet done
 
 * the first real tag on the new layout. The local snapshot `goreleaser release --snapshot --clean -f pro/.goreleaser.yaml` from the repo root succeeded (about 7 minutes at one job on this box) and the archives hold `sen`, `sentientd`, `sentientd.service`, `README.md` and `LICENSE`; the GitHub workflow itself has not run on the new layout.
