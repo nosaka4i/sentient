@@ -1,0 +1,97 @@
+# sentient app: requirements
+
+**Status:** proposed requirements, not yet built. Distilled from the brainstorm in [lite.md](lite.md) (decisions and open questions live there), the first-run flow in [app-first-run.md](app-first-run.md) and the layout in [monorepo.md](monorepo.md). Mockup: `.mocks/app-main-01.html` (colors still to change). The design doc comes after this; no code before it. Open questions are at the end.
+
+## Context
+
+sentient pro (this repo's Go product) shows what coding agents did and, with a kernel collector, what actually ran. It is a heavy install: root, Tetragon or Apple Endpoint Security, a daemon. We want something in front of everyone, fast: install from the Mac App Store, open it, and see in plain words what your AI agents did on your Mac as a result of your prompts. The product is called **sentient**; the Go product is **sentient pro**. They are separate products with separate code; a later import moves data from one to the other.
+
+## Goals
+
+- A non-technical user installs the app, connects an agent with at most two clicks, and sees what the agent did, in plain words, within a minute.
+- The first and foremost focus: show, in the simplest possible terms, what occurred as a result of the user's prompting. Everything else serves that and stays out of its way.
+- Savvy users can open a hidden details view with the exact commands, paths and results.
+- Everything stays on the Mac: no account, no network use, no telemetry.
+
+## Not goals
+
+- Kernel or Endpoint Security capture, root, a daemon, Tetragon. (That is sentient pro.)
+- Proving the agent's account is true. The app shows what the agent's own log says it did; it says so in product copy, not on screen.
+- Cloud-only chats with no tools (ChatGPT, Gemini and Grok web or phone chats): nothing to show. No import of provider exports.
+- General apps that are not agents but run local tools.
+- Windows and Linux (later, as separate apps).
+- Purge and archive of stored history (deferred; backlog `26cc138`).
+- Notifications and a menu bar presence (ideas only, not in the first version).
+- An LLM anywhere in the app.
+
+## Requirements
+
+### Platform and distribution
+
+1. **A native Mac app in SwiftUI / AppKit.** No embedded browser, no JavaScript pages, no web views anywhere (onboarding, help, settings, charts included; use Swift Charts). No Go helper. If we go native we go full native.
+2. **Distributed through the Mac App Store** (sandboxed). It runs as the user: no root, no daemon, no admin password.
+3. **Open source, and buildable from source** by anyone with Xcode (clone, open, build). No signing team ID, provisioning profile or personal bundle ID is committed; signing settings live in a local, gitignored file.
+4. **Local only.** No telemetry, no analytics, no account, and no network access (the app declares none).
+5. **Lives in the monorepo** at `apps/sentient/` (see monorepo.md).
+
+### Connecting agents (first run)
+
+6. **At most two clicks from first launch to results** for Claude Code: one screen with one button that opens a file panel already in the agent's log folder, then "Grant access". Zero clicks if Apple grants a read-only exception for the folder (to be requested at submission; not relied on).
+7. **Detect what we can; ask only what the sandbox forces us to ask.** Installed desktop agents are found by asking macOS (Launch Services, by bundle ID). Command-line agents cannot be detected from inside the sandbox, so they are asked about, and only when the app supports them.
+8. **The grant is remembered** (security-scoped bookmark). A stale grant asks again with the same screen and never fails silently.
+9. **The first results appear as soon as one agent is connected,** from the history already in its logs.
+10a. **A Settings button** (in the sidebar or toolbar) opens settings where the user can add or remove agents (repeating the connect step), manage connectors, and set things like launch at login. To be shown in the next mock. What "add a connector" means is open (see the questions): the app does not install or configure connectors for an agent. **Help and About** are standard Mac items: the About window from the app menu (name, version, what it does, open source and license, "everything stays on your Mac") and a Help menu entry that opens native help pages (how to connect an agent, what the tiles mean, what "worth a look" means). Native views only, no web help.
+10. **Edge cases are handled in plain words:** wrong or empty folder, a skipped setup (an empty state that explains how to connect an agent), an agent that is installed but unused.
+
+### Reading agent logs
+
+11. **Agents, in order:** Claude Code first, then Claude Desktop, then Codex. Adding an agent is one new parser; nothing else in the app changes.
+12. **Incremental and restart-safe.** The app remembers its position per log file, reads only what was appended, and survives being closed for days. It follows live logs while open (file watching).
+13. **Keep our own copy.** Each record is stored as the original log line plus its source file, position and a SHA-256 of the line, so history survives the agent deleting its logs and so a later import into sentient pro is possible. No integrity chain in the first version.
+14. **Unknown records are counted, not dropped,** so a new agent version that adds record types is noticed.
+15. **The boundary is the agent's actions on the user's behalf, wherever they land:** files, commands, local apps, local MCP servers, and remote connectors (email, calendar, chat). We see them if the agent's own log records the tool call. The provider's cloud processing is out.
+16. **Durations.** Each prompt shows how long it took (for Claude Code, from its `turn_duration` records; otherwise from timestamps).
+
+### What is shown
+
+17. **A plain-language layer, a mapping and no model.** Tool calls (Write, Edit, Read, Bash, WebFetch, connector calls...) map to a small set of plain verbs. Common shell commands (`rm`, `mv`, `git`, `curl`, `open -a`, `osascript`) are mapped; connectors are a **fixed, curated set** that grows over time (decided: better support than guessing at any connector). Each supported connector has its own table of tools to plain verbs, and it is added to the Connectors list automatically the first time it appears in an agent's log. Anything not supported is not guessed at: it is "ran a command" or "used <connector>", with the exact text one click away. The same applies to agents (a fixed supported set, see 11). First supported set to decide (candidates: GitHub, Gmail, Google Calendar, Slack, Notion, Google Drive, Filesystem).
+18. **Three places in the sidebar: Summary, Agents, Connectors.** No separate timeline.
+    * **Summary:** the dashboard across all agents, answering "what happened in the last 24 hours" (the period is a placeholder, with a picker for 24 hours / 7 days / all and a "since I last looked" option). Top: things worth a look. Then a fixed row of tiles, zeros shown but muted. Then the Prompts list, newest first, one card per prompt with the user's words, date and time, duration, the agent and project, and plain-language chips.
+    * **Prompts and Sessions:** the list under the tiles has a toggle, Prompts | Sessions, with the same period, filter and search. A session is the agent's own session (every log record carries a session id). A session row shows the agent and project, start and end, duration, number of prompts, and chips for the session's total outcomes; clicking it opens its prompts. Long runs are one session row, not one giant prompt card.
+    * **Agents:** one page per agent: its recent prompts and what they caused, connection status, projects.
+    * **Connectors:** per connector the agents used (Gmail, Calendar, Slack, files, local MCP servers...), across agents, with the same prompt cards filtered to it and its counts on top. Lists connectors seen in the logs, not a registry of configured ones.
+19. **Tiles (starting set, not final):** files read, created, updated, deleted; network requests; emails sent; apps called; calendar events. Each appears whether or not it happened.
+20. **Things worth a look, by consequence, in tiers** (needs attention / notable / routine), from a rule table: affects other people (email, invites, messages) > removed > outside the working folder > left the machine > sensitive places > hard to undo > volume > failures > new behavior. Routine work collapses into counts.
+21. **A hidden details view** per prompt, one click from any card or chip: exact commands, file paths, connector arguments, results, durations.
+22. **Search and filter in the toolbar,** window-wide: prompt text, file names and paths, connector names, commands; filter by agent, project, kind of action, date.
+23. **Files:** reveal in Finder from a file chip.
+
+### Storage
+
+24. **SQLite through GRDB.** Raw SQL, full-text search (FTS5), migrations and live observation of changes for the UI. Not SwiftData.
+25. **Queries stay fast with a large history** (hundreds of thousands of records): the Summary and a prompt's details open without a visible wait.
+
+### Quality
+
+26. **Tests.** The log reader, the action mapping, the tier rules and the store are unit-tested against real log samples (copied from `~/.claude`), including an unknown-record case and a log that ends mid-line.
+27. **Copy is for a person with no technical background.** No file system jargon, no "MCP", no "tool call" on the main screens.
+
+## Open questions
+
+* **Settings, "add a connector" means add a connector to monitor** (decided). sentient never installs or configures a connector for an agent. Supported connectors are added to the list automatically when first seen in an agent's log (decided); Settings can turn one off.
+* **Unsupported connectors (decided, wording open):** a connector we do not support yet still appears, under the heading **"Other connectors"** with the subtitle "basic details only" ("unsupported" reads as broken to a non-technical user), as "used <name>" with the exact details one click away. It does not feed the tiles. Hiding it would be dishonest in a product about showing what happened.
+* **The default of the Prompts | Sessions toggle:** which one opens first (probably Prompts)? A prompt that runs for hours is still one card; the session row is the answer for the big picture.
+* **The final tile set,** and which tiles are core versus appearing only when they happen.
+* **Claude Desktop:** where it keeps a record of what it did (`~/Library/Logs/Claude` for MCP; anything for its other actions) and its connector naming. To check on a Mac.
+* **ChatGPT desktop (`com.openai.chat`):** is there any local, readable record of actions, or is it only an encrypted conversation store? It needs a local log-like file to be viable.
+* **Mac spikes before committing the design:** the sandbox allows the Launch Services lookup; security-scoped bookmarks and file watching behave on the real log folders; FTS5 is available in the system SQLite; whether the read-only home-relative exception is granted.
+* **Sensitive places:** the default list, and whether the user can mark a folder as "tell me about anything here".
+* **Colors and visual design** (the mock is a placeholder).
+* **Release and versioning on the App Store,** and whether to also offer a notarized download later.
+
+## Related
+
+* [lite.md](lite.md): brainstorm and decisions so far
+* [app-first-run.md](app-first-run.md): the first-run flow
+* [monorepo.md](monorepo.md): folder layout and module path
+* Backlog `26cc138` (purge and archive), `c19a1e8` (import into sentient pro)

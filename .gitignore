@@ -1,8 +1,10 @@
 /.claudetmp/
 /.mocks/
 /bin/
+/pro/bin/
 /dist/
 /logs/
+/pro/logs/
 *.swp
 .rly
 
@@ -11,5 +13,5 @@
 xcuserdata/
 *.xcuserstate
 DerivedData/
-apps/mac/**/build/
-tools/dev/agent-standin
+apps/*/**/build/
+pro/tools/dev/agent-standin

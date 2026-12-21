@@ -1,0 +1,60 @@
+# Release builds, run by .github/workflows/release.yml when a v* tag is pushed.
+# Pure Go (no CGO), so every target cross-compiles from one Linux runner.
+# Run from the repository root (the Go module is in pro/, README.md and
+# LICENSE are at the root):
+#   goreleaser release --snapshot --clean -f pro/.goreleaser.yaml
+version: 2
+
+project_name: sentient
+
+before:
+  hooks:
+    - sh -c "cd pro && go mod download"
+
+builds:
+  - id: sen
+    dir: pro
+    main: ./cmd/sen
+    binary: sen
+    env: [CGO_ENABLED=0]
+    goos: [linux, darwin]
+    goarch: [amd64, arm64]
+    ignore:
+      - goos: darwin
+        goarch: amd64
+    ldflags:
+      - -s -w -X github.com/nosaka4i/sentient/pro/internal/version.Version={{ .Version }}
+
+  - id: sentientd
+    dir: pro
+    main: ./cmd/sentientd
+    binary: sentientd
+    env: [CGO_ENABLED=0]
+    goos: [linux, darwin]
+    goarch: [amd64, arm64]
+    ignore:
+      - goos: darwin
+        goarch: amd64
+    ldflags:
+      - -s -w -X github.com/nosaka4i/sentient/pro/internal/version.Version={{ .Version }}
+
+archives:
+  - id: sentient
+    formats: [tar.gz]
+    # sentient_0.0.3_linux_amd64.tar.gz
+    name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    files:
+      - README.md
+      - LICENSE
+      - src: pro/deploy/sentientd.service
+        strip_parent: true
+
+checksum:
+  name_template: checksums.txt
+
+changelog:
+  disable: true
+
+release:
+  # The notes are written by hand on the release page.
+  draft: false

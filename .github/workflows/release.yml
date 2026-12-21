@@ -2,7 +2,7 @@ name: Release
 
 # Pushing a tag like v0.0.3 tests the code, builds the archives for linux
 # amd64/arm64 and macOS arm64 (see .goreleaser.yaml), and publishes them
-# with checksums.txt as a GitHub release.
+# with checksums.txt as a GitHub release. The Go product lives in pro/.
 on:
   push:
     tags: ["v*"]
@@ -20,15 +20,17 @@ jobs:
 
       - uses: actions/setup-go@v5
         with:
-          go-version-file: go.mod
+          go-version-file: pro/go.mod
+          cache-dependency-path: pro/go.sum
 
       - name: Test
+        working-directory: pro
         run: go test ./...
 
       - uses: goreleaser/goreleaser-action@v6
         with:
           distribution: goreleaser
           version: "~> v2"
-          args: release --clean
+          args: release --clean -f pro/.goreleaser.yaml
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
