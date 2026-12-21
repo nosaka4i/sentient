@@ -1,0 +1,6 @@
+# Managed by rly: bundles, sync state and personal overrides stay out of git.
+/staging/
+/config.local
+/state.json
+/inbox/
+/activity.log

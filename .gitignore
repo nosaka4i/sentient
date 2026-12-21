@@ -6,7 +6,6 @@
 /logs/
 /pro/logs/
 *.swp
-.rly
 
 # Swift packages: build output
 .build/
