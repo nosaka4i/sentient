@@ -1,7 +1,9 @@
+import Combine
+import Foundation
 import SentientCore
 import SwiftUI
 
-enum Section: String, CaseIterable, Identifiable {
+enum SidebarSection: String, CaseIterable, Identifiable {
     case summary = "Summary", agents = "Agents", connectors = "Connectors"
     var id: String { rawValue }
     var icon: String {
@@ -15,12 +17,12 @@ enum Section: String, CaseIterable, Identifiable {
 
 struct ContentView: View {
     @EnvironmentObject var model: AppModel
-    @State private var section: Section? = .summary
+    @State private var section: SidebarSection? = .summary
 
     var body: some View {
         if model.hasFolder {
             NavigationSplitView {
-                List(Section.allCases, selection: $section) { s in
+                List(SidebarSection.allCases, selection: $section) { s in
                     Label(s.rawValue, systemImage: s.icon).tag(s)
                 }
                 .navigationSplitViewColumnWidth(min: 160, ideal: 180)
