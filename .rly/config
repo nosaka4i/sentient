@@ -1,55 +1,12 @@
-# rly project configuration — check this file in.
-# Personal/machine-specific overrides go in .rly/config.local (gitignored),
-# which uses the same keys. Env vars (RLY_*) and flags override both per run.
-# Relative paths are resolved from the project root (the directory holding .rly).
+# rly project configuration, checked in. Per-machine settings ([remote]
+# root, target) go in .rly/config.local.
 
-# Where bundles are written locally (default: .rly/staging, gitignored).
-# staging_dir = ".rly/staging"
-
-# Size guard. If a bundle's new data (uncompressed) would exceed this, rly
-# asks before sending it — or fails when not run from a terminal; --yes
-# skips the question. --full bundles are never limited. Text logs compress
-# roughly 10:1, so 50M is ~5M on the wire. Accepts "512K", "50M", "1G" or a
-# byte count.
-# max_bundle_bytes = "50M"
-
-# Directory on the uremote side ("~/" is expanded there).
-# Default: ~/.rly/inbox/<project dir name>
-# path = "~/.rly/inbox/myproject"
-# ssh = "ssh -p 2222"
-
-# Log sources: any number of files or globs, wherever the logs live; there
-# is no default. Relative paths resolve from the project root, "~" expands.
-# A log's first bundle (and any --full bundle) carries the whole file, later
-# bundles only the lines added since.
-# sentient's dev logs: tools/dev/sentient.sh tees each process into logs/<name>.log
-# (sentientd, sentientd-kernel, sentientd-endpoint, serve, build).
+# sentient's dev logs: tools/dev/sentient.sh tees each process into
+# logs/<name>.log (sentientd, sentientd-kernel, sentientd-endpoint, serve, build).
 [[log]]
 path = "logs/*.log"
-#
-# [[log]]
-# path = "~/.ollama/logs/server.log"
-# name = "ollama.log"            # optional name inside the bundle (files only)
-
-# Live state snapshots: zero or more named HTTP GET targets.
-# [[http]]
-# name = "health"
-# url = "http://localhost:3000/health"
-# timeout = "10s"
-
-# Snapshot commands, e.g. a WAL-safe sqlite backup. They run via sh -c from
-# the project root (or 'dir'). {out} is replaced by the shell-quoted path the
-# command must write to; $RLY_OUT holds it as well.
-# [[snapshot]]
-# name = "db"
-# command = "sqlite3 data/app.db \".backup '{out}'\""
-# output = "app.db"
-# timeout = "2m"
-#
-#
 
 [[pull]]
 name = "mocks"
 types = ["html", "png", "jpg", "jpeg", "gif", "svg", "webp", "pdf", "css", "js"]
 open = true
-
