@@ -66,6 +66,37 @@ final class StoreTests: XCTestCase {
         XCTAssertEqual(sessions[0].chips[.removed], 2)
     }
 
+    func testFeedListsActionsNewestFirstWithPromptAndAgent() throws {
+        let store = try Store(path: nil)
+        try store.ingest(file: "f1", lines: lines(sample), newOffset: size(sample))
+
+        let feed = try store.feed(since: nil)
+        XCTAssertEqual(feed.count, 3, "the failed read is left out by default")
+        XCTAssertEqual(feed.map(\.kind), [.removed, .removed, .created])
+        XCTAssertEqual(feed[2].subject, "/work/invoices/a.txt")
+        XCTAssertEqual(feed[2].agent, "claude-code")
+        XCTAssertEqual(feed[2].project, "invoices")
+        XCTAssertEqual(feed[2].promptText, "tidy up my downloads")
+        XCTAssertNotNil(feed[2].timestamp)
+
+        XCTAssertEqual(try store.feed(since: nil, includeReads: true).count, 4)
+        XCTAssertTrue(try store.feed(since: nil, includeReads: true).contains { $0.kind == .read && $0.failed })
+        XCTAssertEqual(try store.feed(since: nil, agent: "codex").count, 0)
+        XCTAssertEqual(try store.feed(since: nil, agent: "claude-code").count, 3)
+        XCTAssertEqual(try store.feed(since: Date(timeIntervalSinceNow: 3600)).count, 0, "nothing after a future time")
+        XCTAssertEqual(try store.feed(since: nil, limit: 1).count, 1)
+    }
+
+    func testActionsForPromptAndAgentList() throws {
+        let store = try Store(path: nil)
+        try store.ingest(file: "f1", lines: lines(sample), newOffset: size(sample))
+        let promptId = try XCTUnwrap(try store.feed(since: nil).first?.promptId)
+        let all = try store.actions(forPrompt: promptId)
+        XCTAssertEqual(all.map(\.kind), [.created, .removed, .removed, .read], "in order, reads included")
+        XCTAssertEqual(try store.actions(forPrompt: 9999).count, 0)
+        XCTAssertEqual(try store.agents(), ["claude-code"])
+    }
+
     func testOnlyUsefulLinesAreKeptAsRawWithTheirHash() throws {
         let store = try Store(path: nil)
         try store.ingest(file: "f1", lines: lines(sample), newOffset: size(sample))

@@ -79,10 +79,17 @@ private let tileSpec: [(kind: ActionKind, label: String, icon: String)] = [
 struct SummaryView: View {
     @EnvironmentObject var model: AppModel
 
+    private var statusLine: String {
+        let latest = model.latestPromptDate.map { $0.formatted(date: .abbreviated, time: .shortened) } ?? "none"
+        return "\(model.logFileCount) log files found · latest prompt: \(latest)"
+    }
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 Text("Last 24 hours").font(.title2.bold())
+                Text(statusLine).font(.caption).foregroundStyle(.secondary)
+                if let e = model.lastError { Text(e).font(.caption).foregroundStyle(.red) }
 
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 12)], spacing: 12) {
                     ForEach(tileSpec, id: \.kind) { t in

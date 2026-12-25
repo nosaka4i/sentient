@@ -11,6 +11,8 @@ final class AppModel: ObservableObject {
     @Published var prompts: [PromptCard] = []
     @Published var lastError: String?
     @Published var syncing = false
+    @Published var logFileCount = 0
+    @Published var latestPromptDate: Date?
 
     /// Summary window: the last 24 hours (the period picker comes later).
     let period: TimeInterval = 24 * 3600
@@ -106,10 +108,14 @@ final class AppModel: ObservableObject {
             }
             let tiles = (try? store.tiles(since: since)) ?? [:]
             let prompts = (try? store.prompts(since: since)) ?? []
+            let files = root.map { LogReader.sessionFiles(under: $0).count } ?? 0
+            let latest = (try? store.prompts(since: .distantPast, limit: 1))?.first?.timestamp
             await MainActor.run {
                 guard let self else { return }
                 self.tiles = tiles
                 self.prompts = prompts
+                self.logFileCount = files
+                self.latestPromptDate = latest
                 if let failure { self.lastError = failure }
                 self.syncing = false
             }

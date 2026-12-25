@@ -32,7 +32,73 @@ public struct SearchHit: Equatable {
     public var snippet: String
 }
 
+/// One line of the activity feed: a single thing an agent did, with where it came from.
+public struct FeedRow: Equatable, Identifiable {
+    public var id: Int64
+    public var kind: ActionKind
+    public var subject: String?
+    public var connector: String?
+    public var detail: String?
+    public var failed: Bool
+    public var timestamp: Date?
+    public var agent: String
+    public var project: String?
+    public var sessionId: String
+    public var promptId: Int64?
+    /// What the user asked, for the side panel.
+    public var promptText: String?
+}
+
 extension Store {
+    private static let feedSelect = """
+        SELECT a.id, a.kind, a.subject, a.connector, a.detail, a.failed, a.ts, a.session_id, a.prompt_id,
+               s.agent, s.project, p.text AS prompt_text
+        FROM actions a
+        LEFT JOIN sessions s ON s.id = a.session_id
+        LEFT JOIN prompts p ON p.id = a.prompt_id
+        """
+
+    private static func feedRow(_ r: Row) -> FeedRow? {
+        guard let kind = ActionKind(rawValue: r["kind"]) else { return nil }
+        return FeedRow(id: r["id"], kind: kind, subject: r["subject"], connector: r["connector"], detail: r["detail"],
+                       failed: (r["failed"] as Int) != 0,
+                       timestamp: (r["ts"] as Double?).map(Date.init(timeIntervalSince1970:)),
+                       agent: (r["agent"] as String?) ?? "", project: r["project"], sessionId: r["session_id"] ?? "",
+                       promptId: r["prompt_id"], promptText: r["prompt_text"])
+    }
+
+    /// The activity feed, newest first. `since` nil means all time. Plain reads are left out unless asked for:
+    /// they are routine and would drown out what changed.
+    public func feed(since: Date?, agent: String? = nil, includeReads: Bool = false, limit: Int = 500) throws -> [FeedRow] {
+        try db.read { db in
+            var where_: [String] = []
+            var args: [DatabaseValueConvertible] = []
+            if let since { where_.append("a.ts >= ?"); args.append(since.timeIntervalSince1970) }
+            if let agent { where_.append("s.agent = ?"); args.append(agent) }
+            if !includeReads { where_.append("a.kind != 'read'") }
+            let clause = where_.isEmpty ? "" : " WHERE " + where_.joined(separator: " AND ")
+            args.append(limit)
+            let rows = try Row.fetchAll(db, sql: Store.feedSelect + clause + " ORDER BY a.ts DESC, a.id DESC LIMIT ?",
+                                        arguments: StatementArguments(args))
+            return rows.compactMap(Store.feedRow)
+        }
+    }
+
+    /// Everything one prompt caused, in order, for the side panel (reads included).
+    public func actions(forPrompt promptId: Int64) throws -> [FeedRow] {
+        try db.read { db in
+            try Row.fetchAll(db, sql: Store.feedSelect + " WHERE a.prompt_id = ? ORDER BY a.ts, a.id",
+                             arguments: [promptId]).compactMap(Store.feedRow)
+        }
+    }
+
+    /// The agents that have any activity, for the chip row.
+    public func agents() throws -> [String] {
+        try db.read { db in
+            try String.fetchAll(db, sql: "SELECT DISTINCT agent FROM sessions WHERE agent != '' ORDER BY agent")
+        }
+    }
+
     /// Counts per kind of action since a time. Failed actions are not counted.
     public func tiles(since: Date) throws -> [ActionKind: Int] {
         try db.read { db in
