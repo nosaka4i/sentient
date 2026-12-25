@@ -7,21 +7,33 @@ import SentientCore
 @MainActor
 final class AppModel: ObservableObject {
     @Published var hasFolder = false
-    @Published var tiles: [ActionKind: Int] = [:]
-    @Published var prompts: [PromptCard] = []
+    @Published var feed: [FeedRow] = []
+    @Published var agents: [String] = []
+    @Published var bars: [Int] = []
     @Published var lastError: String?
     @Published var syncing = false
-    @Published var logFileCount = 0
-    @Published var latestPromptDate: Date?
 
-    /// Summary window: the last 24 hours (the period picker comes later).
-    let period: TimeInterval = 24 * 3600
+    /// What the user picked. Changing either reloads the feed.
+    @Published var period: Period = .allTime { didSet { refresh() } }
+    @Published var agentFilter: String? { didSet { refresh() } }
+
+    /// The row open in the side panel, and the other things its prompt caused.
+    @Published var selected: FeedRow? { didSet { loadSiblings() } }
+    @Published var siblings: [FeedRow] = []
+
+    /// When the window was last opened before this launch (for "Since I last looked").
+    let lastLooked: Date?
 
     private let store: Store?
     private var claudeRoot: URL?
     private let bookmarkKey = "claudeFolderBookmark"
+    private let lastLookedKey = "lastLaunchTime"
 
     init() {
+        let defaults = UserDefaults.standard
+        lastLooked = defaults.object(forKey: lastLookedKey) as? Date
+        defaults.set(Date(), forKey: lastLookedKey)
+
         var s: Store?
         do {
             let dir = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask,
@@ -35,6 +47,10 @@ final class AppModel: ObservableObject {
         restoreFolder()
         refresh()
         startLoop()
+    }
+
+    var version: String {
+        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.1.0"
     }
 
     // MARK: folder access
@@ -94,28 +110,35 @@ final class AppModel: ObservableObject {
         }
     }
 
+    private func loadSiblings() {
+        guard let store, let id = selected?.promptId else { siblings = []; return }
+        siblings = ((try? store.actions(forPrompt: id)) ?? []).filter { $0.id != selected?.id && $0.kind != .read }
+    }
+
     /// Reads whatever is new in the logs, then reloads what the window shows.
     func refresh() {
         guard let store else { return }
-        let root = claudeRoot
-        let since = Date().addingTimeInterval(-period)
         if syncing { return }
         syncing = true
+        let root = claudeRoot
+        let now = Date()
+        let since = period.start(now: now, lastLooked: lastLooked)
+        let agent = agentFilter
         Task.detached(priority: .utility) { [weak self] in
             var failure: String?
             if let root {
                 do { try LogSync.sync(claudeRoot: root, store: store) } catch { failure = "Reading logs failed: \(error.localizedDescription)" }
             }
-            let tiles = (try? store.tiles(since: since)) ?? [:]
-            let prompts = (try? store.prompts(since: since)) ?? []
-            let files = root.map { LogReader.sessionFiles(under: $0).count } ?? 0
-            let latest = (try? store.prompts(since: .distantPast, limit: 1))?.first?.timestamp
+            let feed = (try? store.feed(since: since, agent: agent)) ?? []
+            let agents = (try? store.agents()) ?? []
+            let dates = feed.compactMap(\.timestamp)
+            let from = since ?? dates.min() ?? now
+            let bars = Activity.buckets(dates, from: from, to: now, count: 10)
             await MainActor.run {
                 guard let self else { return }
-                self.tiles = tiles
-                self.prompts = prompts
-                self.logFileCount = files
-                self.latestPromptDate = latest
+                self.feed = feed
+                self.agents = agents
+                self.bars = bars
                 if let failure { self.lastError = failure }
                 self.syncing = false
             }
