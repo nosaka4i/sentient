@@ -13,12 +13,7 @@
 # byte count.
 # max_bundle_bytes = "50M"
 
-[remote]
-# ssh destination: an alias from ~/.ssh/config, host, or user@host.
-# Leave empty to only bundle locally.
-target = "nosaka"
-
-# Directory on the remote side ("~/" is expanded there).
+# Directory on the uremote side ("~/" is expanded there).
 # Default: ~/.rly/inbox/<project dir name>
 # path = "~/.rly/inbox/myproject"
 # ssh = "ssh -p 2222"
@@ -29,10 +24,10 @@ target = "nosaka"
 # bundles only the lines added since.
 # sentient's dev logs: tools/dev/sentient.sh tees each process into logs/<name>.log
 # (sentientd, sentientd-kernel, sentientd-endpoint, serve, build).
-[[logs]]
+[[log]]
 path = "logs/*.log"
 #
-# [[logs]]
+# [[log]]
 # path = "~/.ollama/logs/server.log"
 # name = "ollama.log"            # optional name inside the bundle (files only)
 
@@ -54,9 +49,7 @@ path = "logs/*.log"
 #
 
 [[pull]]
-name = "mockups"
-path = ".mocks"
-to = ".mocks"
+name = "mocks"
 types = ["html", "png", "jpg", "jpeg", "gif", "svg", "webp", "pdf", "css", "js"]
 open = true
 

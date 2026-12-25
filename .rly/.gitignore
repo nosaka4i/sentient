@@ -4,3 +4,6 @@
 /state.json
 /inbox/
 /activity.log
+/*
+!/.gitignore
+!/config
