@@ -196,7 +196,7 @@ struct AgentIcon: View {
     }
 }
 
-private func tint(_ row: FeedRow) -> Color {
+private func kindColor(_ row: FeedRow) -> Color {
     if row.failed { return .secondary }
     switch row.kind {
     case .created: return .green
@@ -214,8 +214,8 @@ struct KindIcon: View {
     var size: CGFloat = 34
 
     var body: some View {
-        Circle().fill(tint(row).opacity(0.15)).frame(width: size, height: size)
-            .overlay(Image(systemName: row.text.symbol).font(.system(size: size * 0.45)).foregroundStyle(tint(row)))
+        Circle().fill(kindColor(row).opacity(0.15)).frame(width: size, height: size)
+            .overlay(Image(systemName: row.text.symbol).font(.system(size: size * 0.45)).foregroundStyle(kindColor(row)))
     }
 }
 
