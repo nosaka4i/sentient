@@ -51,7 +51,48 @@ public enum AgentInfo {
     public static func isCommandLine(_ id: String) -> Bool { id == "claude-code" || id == "codex" }
 }
 
+extension ActionKind {
+    /// The SF Symbol for this kind of action (the same one a feed row of this kind shows).
+    public var symbol: String {
+        switch self {
+        case .read: return "eye"
+        case .created: return "plus"
+        case .updated: return "pencil"
+        case .removed: return "trash"
+        case .moved: return "arrow.left.arrow.right"
+        case .network: return "globe"
+        case .sourceControl: return "arrow.triangle.branch"
+        case .appCalled: return "macwindow"
+        case .connector: return "puzzlepiece.extension"
+        case .ranCommand: return "terminal"
+        case .usedTool: return "wrench.and.screwdriver"
+        }
+    }
+}
+
 public enum Activity {
+    /// "45 s", "11 min", "1 h 10 min".
+    public static func duration(ms: Int) -> String {
+        let seconds = max(0, ms / 1000)
+        if seconds < 60 { return "\(seconds) s" }
+        let minutes = Int((Double(seconds) / 60).rounded())
+        if minutes < 60 { return "\(minutes) min" }
+        let h = minutes / 60, m = minutes % 60
+        return m == 0 ? "\(h) h" : "\(h) h \(m) min"
+    }
+
+    /// Feed rows grouped per agent, the agent with the most recent activity first. Row order inside a group is kept.
+    public static func groupByAgent(_ rows: [FeedRow]) -> [(agent: String, rows: [FeedRow])] {
+        var order: [String] = []
+        var groups: [String: [FeedRow]] = [:]
+        for r in rows {
+            if groups[r.agent] == nil { order.append(r.agent) }
+            groups[r.agent, default: []].append(r)
+        }
+        func latest(_ agent: String) -> Date { groups[agent]?.compactMap(\.timestamp).max() ?? .distantPast }
+        return order.sorted { latest($0) > latest($1) }.map { ($0, groups[$0] ?? []) }
+    }
+
     /// Counts of dates over `count` equal slices of `from...to`, oldest first, for the small bar graph.
     /// Dates outside the range are ignored; a zero-length range puts everything in the last slice.
     public static func buckets(_ dates: [Date], from: Date, to: Date, count: Int) -> [Int] {

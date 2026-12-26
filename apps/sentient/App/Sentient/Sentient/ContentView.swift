@@ -5,11 +5,13 @@ import SentientCore
 import SwiftUI
 
 enum SidebarSection: String, CaseIterable, Identifiable {
-    case activity = "Activity", connectors = "Connectors", settings = "Settings"
+    case activity = "Activity", prompts = "Prompts", sessions = "Sessions", connectors = "Connectors", settings = "Settings"
     var id: String { rawValue }
     var icon: String {
         switch self {
         case .activity: return "list.bullet"
+        case .prompts: return "text.bubble"
+        case .sessions: return "rectangle.stack"
         case .connectors: return "puzzlepiece.extension"
         case .settings: return "gearshape"
         }
@@ -18,17 +20,17 @@ enum SidebarSection: String, CaseIterable, Identifiable {
 
 struct ContentView: View {
     @EnvironmentObject var model: AppModel
-    @State private var section: SidebarSection? = .activity
 
     var body: some View {
         if model.hasFolder {
             NavigationSplitView {
                 VStack(spacing: 0) {
-                    List(selection: $section) {
-                        Label("Activity", systemImage: SidebarSection.activity.icon).tag(SidebarSection.activity)
-                        Label("Connectors", systemImage: SidebarSection.connectors.icon).tag(SidebarSection.connectors)
+                    List(selection: $model.section) {
+                        ForEach([SidebarSection.activity, .prompts, .sessions, .connectors]) { s in
+                            Label(s.rawValue, systemImage: s.icon).tag(s)
+                        }
                     }
-                    List(selection: $section) {
+                    List(selection: $model.section) {
                         Label("Settings", systemImage: SidebarSection.settings.icon).tag(SidebarSection.settings)
                     }
                     .frame(height: 52)
@@ -36,8 +38,10 @@ struct ContentView: View {
                 }
                 .navigationSplitViewColumnWidth(min: 150, ideal: 160, max: 200)
             } detail: {
-                switch section ?? .activity {
+                switch model.section ?? .activity {
                 case .activity: ActivityView()
+                case .prompts: PromptsView()
+                case .sessions: SessionsView()
                 case .connectors: Placeholder(title: "Connectors")
                 case .settings: Placeholder(title: "Settings")
                 }
@@ -75,71 +79,48 @@ struct FirstRunView: View {
     }
 }
 
-// MARK: activity feed
+// MARK: shared pieces
 
-struct ActivityView: View {
+/// The period dropdown in the toolbar.
+struct PeriodMenu: View {
     @EnvironmentObject var model: AppModel
 
     var body: some View {
-        HStack(spacing: 0) {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    if let e = model.lastError { Text(e).font(.caption).foregroundStyle(.red) }
-                    HeaderView()
-                    AgentChips()
-                    if model.feed.isEmpty {
-                        Text("Nothing happened in this period.")
-                            .foregroundStyle(.secondary).padding(.top, 30).frame(maxWidth: .infinity)
-                    }
-                    LazyVStack(spacing: 0) {
-                        ForEach(model.feed) { row in
-                            FeedRowView(row: row, selected: model.selected?.id == row.id)
-                                .onTapGesture { model.selected = row }
-                            Divider()
-                        }
-                    }
-                }
-                .padding(.horizontal, 24).padding(.vertical, 20)
+        Menu {
+            Picker("Period", selection: $model.period) {
+                ForEach(Period.allCases) { Text($0.rawValue).tag($0) }
             }
-            if let row = model.selected {
-                Divider()
-                DetailPanel(row: row).frame(width: 280)
+            .pickerStyle(.inline)
+            .labelsHidden()
+        } label: {
+            HStack(spacing: 8) {
+                Text(model.period.rawValue)
+                Image(systemName: "chevron.up.chevron.down").font(.caption2)
             }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 4)
         }
-        .toolbar {
-            ToolbarItem {
-                Menu {
-                    Picker("Period", selection: $model.period) {
-                        ForEach(Period.allCases) { Text($0.rawValue).tag($0) }
-                    }
-                    .pickerStyle(.inline)
-                    .labelsHidden()
-                } label: {
-                    HStack(spacing: 8) {
-                        Text(model.period.rawValue)
-                        Image(systemName: "chevron.up.chevron.down").font(.caption2)
-                    }
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 4)
-                }
-                .menuIndicator(.hidden)
-                .fixedSize()
-            }
-        }
+        .menuIndicator(.hidden)
+        .fixedSize()
     }
 }
 
+/// The big number, its words, and (for Activity) the small bar graph.
 struct HeaderView: View {
     @EnvironmentObject var model: AppModel
+    let count: Int
+    var noun: String? = nil
+    var showBars = false
 
     var body: some View {
         HStack(alignment: .bottom) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text("\(model.feed.count)").font(.system(size: 30, weight: .bold)).monospacedDigit()
-                Text(model.period.headlineSuffix).font(.title3).foregroundStyle(.secondary)
+                Text("\(count)").font(.system(size: 30, weight: .bold)).monospacedDigit()
+                Text([noun, model.period.headlineSuffix].compactMap { $0 }.joined(separator: " "))
+                    .font(.title3).foregroundStyle(.secondary)
             }
             Spacer()
-            BarGraph(counts: model.bars)
+            if showBars { BarGraph(counts: model.bars) }
         }
     }
 }
@@ -208,9 +189,9 @@ struct AgentIcon: View {
     }
 }
 
-private func kindColor(_ row: FeedRow) -> Color {
-    if row.failed { return .secondary }
-    switch row.kind {
+private func kindColor(_ kind: ActionKind, failed: Bool = false) -> Color {
+    if failed { return .secondary }
+    switch kind {
     case .created: return .green
     case .updated: return .blue
     case .removed: return .red
@@ -226,8 +207,104 @@ struct KindIcon: View {
     var size: CGFloat = 34
 
     var body: some View {
-        Circle().fill(kindColor(row).opacity(0.15)).frame(width: size, height: size)
-            .overlay(Image(systemName: row.text.symbol).font(.system(size: size * 0.45)).foregroundStyle(kindColor(row)))
+        let color = kindColor(row.kind, failed: row.failed)
+        Circle().fill(color.opacity(0.15)).frame(width: size, height: size)
+            .overlay(Image(systemName: row.text.symbol).font(.system(size: size * 0.45)).foregroundStyle(color))
+    }
+}
+
+/// Date on top, time below, the same on every row.
+struct DateTimeColumn: View {
+    let date: Date?
+
+    var body: some View {
+        if let ts = date {
+            VStack(alignment: .trailing, spacing: 0) {
+                Text(ts, format: .dateTime.month(.abbreviated).day())
+                Text(ts, format: .dateTime.hour().minute()).foregroundStyle(.secondary)
+            }
+            .font(.caption)
+            .frame(width: 90, alignment: .trailing)
+        }
+    }
+}
+
+/// What a prompt or session caused, as small icon-and-count pills. Plain reads are left out.
+struct ActionPills: View {
+    let chips: [ActionKind: Int]
+    let failed: Int
+
+    private static let order: [ActionKind] = [.created, .updated, .moved, .removed, .network, .connector, .appCalled, .sourceControl, .ranCommand, .usedTool]
+
+    var body: some View {
+        HStack(spacing: 6) {
+            ForEach(Self.order.filter { (chips[$0] ?? 0) > 0 }, id: \.self) { k in
+                pill(symbol: k.symbol, count: chips[k] ?? 0, color: kindColor(k))
+            }
+            if failed > 0 { pill(symbol: "nosign", count: failed, color: .secondary) }
+        }
+    }
+
+    private func pill(symbol: String, count: Int, color: Color) -> some View {
+        HStack(spacing: 4) {
+            Image(systemName: symbol).font(.system(size: 10, weight: .semibold))
+            Text("\(count)").font(.caption.weight(.semibold)).monospacedDigit()
+        }
+        .foregroundStyle(color)
+        .padding(.horizontal, 8).padding(.vertical, 2)
+        .background(color.opacity(0.15), in: Capsule())
+    }
+}
+
+// MARK: Activity
+
+struct ActivityView: View {
+    @EnvironmentObject var model: AppModel
+
+    var body: some View {
+        let groups = Activity.groupByAgent(model.feed)
+        let sections = model.agentFilter == nil && groups.count > 1
+        HStack(spacing: 0) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 10) {
+                    if let e = model.lastError { Text(e).font(.caption).foregroundStyle(.red) }
+                    HeaderView(count: model.feed.count, showBars: true)
+                    AgentChips()
+                    if model.feed.isEmpty {
+                        Text("Nothing happened in this period.")
+                            .foregroundStyle(.secondary).padding(.top, 30).frame(maxWidth: .infinity)
+                    }
+                    if sections {
+                        ForEach(groups, id: \.agent) { g in
+                            HStack(spacing: 9) {
+                                AgentIcon(agent: g.agent, size: 22)
+                                Text(AgentInfo.name(g.agent)).fontWeight(.semibold)
+                                Text("\(g.rows.count)").foregroundStyle(.secondary)
+                            }
+                            .padding(.top, 14).padding(.leading, 8)
+                            rows(g.rows)
+                        }
+                    } else {
+                        rows(model.feed)
+                    }
+                }
+                .padding(.horizontal, 24).padding(.vertical, 20)
+            }
+            if let row = model.selected {
+                Divider()
+                DetailPanel(row: row).frame(width: 280)
+            }
+        }
+        .toolbar { ToolbarItem { PeriodMenu() } }
+    }
+
+    private func rows(_ rows: [FeedRow]) -> some View {
+        LazyVStack(spacing: 2) {
+            ForEach(rows) { row in
+                FeedRowView(row: row, selected: model.selected?.id == row.id)
+                    .onTapGesture { model.selected = row }
+            }
+        }
     }
 }
 
@@ -245,24 +322,14 @@ struct FeedRowView: View {
                 if let s = t.subtitle { Text(s).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
             }
             Spacer(minLength: 8)
-            AgentIcon(agent: row.agent, size: 20)
-            if let ts = row.timestamp {
-                VStack(alignment: .trailing, spacing: 0) {
-                    Text(ts, format: .dateTime.month(.abbreviated).day())
-                    Text(ts, format: .dateTime.hour().minute()).foregroundStyle(.secondary)
-                }
-                .font(.caption)
-                .frame(width: 70, alignment: .trailing)
-            }
+            DateTimeColumn(date: row.timestamp)
         }
         .opacity(row.failed ? 0.6 : 1)
-        .padding(.vertical, 9).padding(.horizontal, 8)
+        .padding(.vertical, 8).padding(.horizontal, 8)
         .background(selected ? Color.accentColor.opacity(0.12) : .clear, in: RoundedRectangle(cornerRadius: 10))
         .contentShape(Rectangle())
     }
 }
-
-// MARK: side panel
 
 struct DetailPanel: View {
     @EnvironmentObject var model: AppModel
@@ -327,5 +394,188 @@ struct DetailPanel: View {
             }
             .padding(20)
         }
+    }
+}
+
+// MARK: Prompts
+
+struct PromptsView: View {
+    @EnvironmentObject var model: AppModel
+
+    var body: some View {
+        HStack(spacing: 0) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 10) {
+                    if let e = model.lastError { Text(e).font(.caption).foregroundStyle(.red) }
+                    HeaderView(count: model.prompts.count, noun: model.prompts.count == 1 ? "prompt" : "prompts")
+                    AgentChips()
+                    if let s = model.sessionFilter {
+                        HStack(spacing: 8) {
+                            Image(systemName: "rectangle.stack").foregroundStyle(.secondary)
+                            Text("Session · \(s.project ?? "unknown")").font(.callout)
+                            Button { model.sessionFilter = nil } label: { Image(systemName: "xmark.circle.fill") }
+                                .buttonStyle(.plain).foregroundStyle(.secondary)
+                        }
+                        .padding(.vertical, 2)
+                    }
+                    if model.prompts.isEmpty {
+                        Text("No prompts in this period.")
+                            .foregroundStyle(.secondary).padding(.top, 30).frame(maxWidth: .infinity)
+                    }
+                    LazyVStack(spacing: 2) {
+                        ForEach(model.prompts, id: \.id) { card in
+                            PromptRowView(card: card, selected: model.selectedPrompt?.id == card.id)
+                                .onTapGesture { model.selectedPrompt = card }
+                        }
+                    }
+                }
+                .padding(.horizontal, 24).padding(.vertical, 20)
+            }
+            if let card = model.selectedPrompt {
+                Divider()
+                PromptPanel(card: card).frame(width: 290)
+            }
+        }
+        .toolbar { ToolbarItem { PeriodMenu() } }
+    }
+}
+
+struct PromptRowView: View {
+    let card: PromptCard
+    let selected: Bool
+
+    private var subtitle: String {
+        [card.project, card.durationMs.map(Activity.duration(ms:))].compactMap { $0 }.joined(separator: " · ")
+    }
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 12) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(card.text).fontWeight(.semibold).lineLimit(2)
+                if !subtitle.isEmpty { Text(subtitle).font(.caption).foregroundStyle(.secondary) }
+                ActionPills(chips: card.chips, failed: card.failedCount).padding(.top, 3)
+            }
+            Spacer(minLength: 8)
+            DateTimeColumn(date: card.timestamp)
+        }
+        .padding(.vertical, 10).padding(.horizontal, 8)
+        .background(selected ? Color.accentColor.opacity(0.12) : .clear, in: RoundedRectangle(cornerRadius: 10))
+        .contentShape(Rectangle())
+    }
+}
+
+struct PromptPanel: View {
+    @EnvironmentObject var model: AppModel
+    let card: PromptCard
+
+    var body: some View {
+        let shown = model.promptActions.filter { $0.kind != .read }
+        let reads = model.promptActions.filter { $0.kind == .read && !$0.failed }.count
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                HStack {
+                    Text("YOU ASKED").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                    Spacer()
+                    Button { model.selectedPrompt = nil } label: { Image(systemName: "xmark") }.buttonStyle(.plain)
+                }
+                Text("“\(card.text)”")
+                    .font(.callout).lineLimit(8)
+                    .padding(10).frame(maxWidth: .infinity, alignment: .leading)
+                    .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 8))
+                HStack(spacing: 6) {
+                    if let ts = card.timestamp {
+                        Text("\(ts.formatted(.dateTime.month(.abbreviated).day())) · \(ts.formatted(.dateTime.hour().minute()))")
+                    }
+                    if let ms = card.durationMs { Text("· \(Activity.duration(ms: ms))") }
+                    AgentIcon(agent: card.agent, size: 18)
+                }
+                .font(.caption).foregroundStyle(.secondary)
+
+                Text("WHAT IT DID").font(.caption.weight(.semibold)).foregroundStyle(.secondary).padding(.top, 6)
+                if shown.isEmpty { Text("Nothing besides reading.").font(.callout).foregroundStyle(.secondary) }
+                VStack(alignment: .leading, spacing: 8) {
+                    ForEach(shown) { a in
+                        HStack(spacing: 9) {
+                            KindIcon(row: a, size: 26)
+                            Text(a.text.detail ?? a.text.verb).font(.callout).lineLimit(1)
+                            Spacer(minLength: 4)
+                            if let ts = a.timestamp {
+                                Text(ts, format: .dateTime.hour().minute()).font(.caption).foregroundStyle(.secondary)
+                            }
+                        }
+                        .opacity(a.failed ? 0.6 : 1)
+                        .contentShape(Rectangle())
+                        .onTapGesture { model.section = .activity; model.selected = a }
+                    }
+                }
+                if reads > 0 {
+                    Label("Also read \(reads) file\(reads == 1 ? "" : "s")", systemImage: "eye")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            .padding(20)
+        }
+    }
+}
+
+// MARK: Sessions
+
+struct SessionsView: View {
+    @EnvironmentObject var model: AppModel
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 10) {
+                if let e = model.lastError { Text(e).font(.caption).foregroundStyle(.red) }
+                HeaderView(count: model.sessions.count, noun: model.sessions.count == 1 ? "session" : "sessions")
+                AgentChips()
+                if model.sessions.isEmpty {
+                    Text("No sessions in this period.")
+                        .foregroundStyle(.secondary).padding(.top, 30).frame(maxWidth: .infinity)
+                }
+                LazyVStack(spacing: 2) {
+                    ForEach(model.sessions, id: \.id) { s in
+                        SessionRowView(session: s).onTapGesture { model.open(session: s) }
+                    }
+                }
+            }
+            .padding(.horizontal, 24).padding(.vertical, 20)
+        }
+        .toolbar { ToolbarItem { PeriodMenu() } }
+    }
+}
+
+struct SessionRowView: View {
+    let session: SessionRow
+
+    private var subtitle: String {
+        let prompts = "\(session.promptCount) prompt\(session.promptCount == 1 ? "" : "s")"
+        guard let a = session.startedAt, let b = session.endedAt else { return prompts }
+        return "\(prompts) · \(Activity.duration(ms: Int(b.timeIntervalSince(a) * 1000)))"
+    }
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 12) {
+            AgentIcon(agent: session.agent, size: 26)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(session.project ?? "Unknown project").fontWeight(.semibold).lineLimit(1)
+                Text(subtitle).font(.caption).foregroundStyle(.secondary)
+                ActionPills(chips: session.chips, failed: session.failedCount).padding(.top, 3)
+            }
+            Spacer(minLength: 8)
+            if let a = session.startedAt {
+                VStack(alignment: .trailing, spacing: 0) {
+                    Text(a, format: .dateTime.month(.abbreviated).day())
+                    if let b = session.endedAt {
+                        Text("\(a.formatted(.dateTime.hour().minute()))–\(b.formatted(.dateTime.hour().minute()))").foregroundStyle(.secondary)
+                    } else {
+                        Text(a, format: .dateTime.hour().minute()).foregroundStyle(.secondary)
+                    }
+                }
+                .font(.caption)
+            }
+        }
+        .padding(.vertical, 10).padding(.horizontal, 8)
+        .contentShape(Rectangle())
     }
 }

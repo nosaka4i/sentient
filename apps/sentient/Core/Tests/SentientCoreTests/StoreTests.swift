@@ -87,6 +87,27 @@ final class StoreTests: XCTestCase {
         XCTAssertEqual(try store.feed(since: nil, limit: 1).count, 1)
     }
 
+    func testPromptsAndSessionsFilterByAgentSessionAndPeriod() throws {
+        let store = try Store(path: nil)
+        try store.ingest(file: "f1", lines: lines(sample), newOffset: size(sample))
+
+        let cards = try store.prompts(since: nil)
+        XCTAssertEqual(cards.count, 1)
+        XCTAssertEqual(cards[0].agent, "claude-code")
+        XCTAssertEqual(try store.prompts(since: nil, agent: "claude-code").count, 1)
+        XCTAssertEqual(try store.prompts(since: nil, agent: "codex").count, 0)
+        XCTAssertEqual(try store.prompts(since: nil, sessionId: "s1").count, 1)
+        XCTAssertEqual(try store.prompts(since: nil, sessionId: "other").count, 0)
+        XCTAssertEqual(try store.prompts(since: Date(timeIntervalSinceNow: 3600)).count, 0)
+
+        let sessions = try store.sessions(since: nil)
+        XCTAssertEqual(sessions.count, 1)
+        XCTAssertEqual(sessions[0].failedCount, 1, "the failed read")
+        XCTAssertEqual(sessions[0].chips[.removed], 2)
+        XCTAssertEqual(try store.sessions(since: nil, agent: "codex").count, 0)
+        XCTAssertEqual(try store.sessions(since: nil, agent: "claude-code").count, 1)
+    }
+
     func testActionsForPromptAndAgentList() throws {
         let store = try Store(path: nil)
         try store.ingest(file: "f1", lines: lines(sample), newOffset: size(sample))

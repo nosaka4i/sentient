@@ -7,7 +7,10 @@ import SentientCore
 @MainActor
 final class AppModel: ObservableObject {
     @Published var hasFolder = false
+    @Published var section: SidebarSection? = .activity
     @Published var feed: [FeedRow] = []
+    @Published var prompts: [PromptCard] = []
+    @Published var sessions: [SessionRow] = []
     @Published var agents: [String] = []
     @Published var bars: [Int] = []
     @Published var lastError: String?
@@ -20,6 +23,19 @@ final class AppModel: ObservableObject {
     /// The row open in the side panel, and the other things its prompt caused.
     @Published var selected: FeedRow? { didSet { loadSiblings() } }
     @Published var siblings: [FeedRow] = []
+
+    /// The prompt open in the Prompts side panel, and everything it caused.
+    @Published var selectedPrompt: PromptCard? { didSet { loadPromptActions() } }
+    @Published var promptActions: [FeedRow] = []
+
+    /// When set, the Prompts screen shows only this session's prompts (opened from the Sessions screen).
+    @Published var sessionFilter: SessionRow? { didSet { refresh() } }
+
+    func open(session: SessionRow) {
+        selectedPrompt = nil
+        sessionFilter = session
+        section = .prompts
+    }
 
     /// When the window was last opened before this launch (for "Since I last looked").
     let lastLooked: Date?
@@ -115,6 +131,11 @@ final class AppModel: ObservableObject {
         siblings = ((try? store.actions(forPrompt: id)) ?? []).filter { $0.id != selected?.id && $0.kind != .read }
     }
 
+    private func loadPromptActions() {
+        guard let store, let id = selectedPrompt?.id else { promptActions = []; return }
+        promptActions = (try? store.actions(forPrompt: id)) ?? []
+    }
+
     /// Reads whatever is new in the logs, then reloads what the window shows.
     func refresh() {
         guard let store else { return }
@@ -124,12 +145,15 @@ final class AppModel: ObservableObject {
         let now = Date()
         let since = period.start(now: now, lastLooked: lastLooked)
         let agent = agentFilter
+        let sessionId = sessionFilter?.id
         Task.detached(priority: .utility) { [weak self] in
             var failure: String?
             if let root {
                 do { try LogSync.sync(claudeRoot: root, store: store) } catch { failure = "Reading logs failed: \(error.localizedDescription)" }
             }
             let feed = (try? store.feed(since: since, agent: agent)) ?? []
+            let prompts = (try? store.prompts(since: since, agent: agent, sessionId: sessionId)) ?? []
+            let sessions = (try? store.sessions(since: since, agent: agent)) ?? []
             let agents = (try? store.agents()) ?? []
             let dates = feed.compactMap(\.timestamp)
             let from = since ?? dates.min() ?? now
@@ -137,6 +161,8 @@ final class AppModel: ObservableObject {
             await MainActor.run {
                 guard let self else { return }
                 self.feed = feed
+                self.prompts = prompts
+                self.sessions = sessions
                 self.agents = agents
                 self.bars = bars
                 if let failure { self.lastError = failure }
