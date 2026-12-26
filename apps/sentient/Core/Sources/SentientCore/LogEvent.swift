@@ -63,10 +63,13 @@ public struct ToolResult: Equatable {
     public var isError: Bool
     /// For Write: "create" or "update" (from the record's toolUseResult).
     public var writeKind: String?
+    /// For an error: what the tool said went wrong (shortened).
+    public var errorText: String?
 
-    public init(toolUseId: String, isError: Bool, writeKind: String? = nil) {
+    public init(toolUseId: String, isError: Bool, writeKind: String? = nil, errorText: String? = nil) {
         self.toolUseId = toolUseId
         self.isError = isError
         self.writeKind = writeKind
+        self.errorText = errorText
     }
 }

@@ -108,6 +108,40 @@ final class StoreTests: XCTestCase {
         XCTAssertEqual(try store.sessions(since: nil, agent: "claude-code").count, 1)
     }
 
+    func testAFailedActionKeepsWhatTheToolSaidWentWrong() throws {
+        let store = try Store(path: nil)
+        let blocks = #"{"type":"user","uuid":"r-t1","sessionId":"s1","timestamp":"2026-12-21T09:00:02.000Z","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"t1","content":[{"type":"text","text":"Not run · auto mode's check had no usable answer"}],"is_error":true}]}}"#
+        let plain = #"{"type":"user","uuid":"r-t2","sessionId":"s1","timestamp":"2026-12-21T09:00:04.000Z","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"t2","content":"mv: rename a to b: No such file or directory","is_error":true}]}}"#
+        let empty = #"{"type":"user","uuid":"r-t3","sessionId":"s1","timestamp":"2026-12-21T09:00:06.000Z","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"t3","content":"","is_error":true}]}}"#
+        let all = [
+            prompt("rename it", ts: "2026-12-21T09:00:00.000Z"),
+            call("t1", "Bash", input: #"{"command":"mv a.txt b.txt"}"#, ts: "2026-12-21T09:00:01.000Z"), blocks,
+            call("t2", "Bash", input: #"{"command":"mv a b"}"#, ts: "2026-12-21T09:00:03.000Z"), plain,
+            call("t3", "Bash", input: #"{"command":"mv c d"}"#, ts: "2026-12-21T09:00:05.000Z"), empty,
+            call("t4", "Bash", input: #"{"command":"mv e f"}"#, ts: "2026-12-21T09:00:07.000Z"),
+            result("t4", ts: "2026-12-21T09:00:08.000Z"),
+        ]
+        try store.ingest(file: "f1", lines: lines(all), newOffset: size(all))
+
+        let feed = try store.feed(since: nil)   // newest first: t4, t3, t2, t1
+        XCTAssertEqual(feed.count, 4)
+        XCTAssertNil(feed[0].error, "a successful action has no error")
+        XCTAssertTrue(feed[1].failed)
+        XCTAssertNil(feed[1].error, "an empty message is not kept")
+        XCTAssertEqual(feed[2].error, "mv: rename a to b: No such file or directory", "string content")
+        XCTAssertEqual(feed[3].error, "Not run · auto mode's check had no usable answer", "a list of text blocks")
+    }
+
+    func testAnOverlongErrorIsShortened() throws {
+        let store = try Store(path: nil)
+        let long = String(repeating: "x", count: 900)
+        let res = #"{"type":"user","uuid":"r-t1","sessionId":"s1","timestamp":"2026-12-21T09:00:02.000Z","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"t1","content":"\#(long)","is_error":true}]}}"#
+        let all = [prompt("go", ts: "2026-12-21T09:00:00.000Z"),
+                   call("t1", "Bash", input: #"{"command":"mv a b"}"#, ts: "2026-12-21T09:00:01.000Z"), res]
+        try store.ingest(file: "f1", lines: lines(all), newOffset: size(all))
+        XCTAssertEqual(try store.feed(since: nil).first?.error?.count, 500)
+    }
+
     func testActionsForPromptAndAgentList() throws {
         let store = try Store(path: nil)
         try store.ingest(file: "f1", lines: lines(sample), newOffset: size(sample))

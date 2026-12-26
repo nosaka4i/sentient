@@ -64,6 +64,10 @@ public final class Store {
                 CREATE VIRTUAL TABLE search USING fts5(content, ref UNINDEXED);
                 """)
         }
+        // Why an action failed, in the tool's own words. Rows saved before this have none.
+        m.registerMigration("v2-action-error") { db in
+            try db.execute(sql: "ALTER TABLE actions ADD COLUMN error TEXT")
+        }
         return m
     }
 
@@ -189,10 +193,10 @@ public final class Store {
 
     private func insert(action a: Action, promptId: Int64?, rawId: Int64?, db: Database, uid: String, mid: String) throws {
         try db.execute(sql: """
-            INSERT INTO actions(session_id, prompt_id, kind, subject, connector, detail, failed, ts, tool_use_id, raw_id, user_id, machine_id)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            INSERT INTO actions(session_id, prompt_id, kind, subject, connector, detail, failed, ts, tool_use_id, raw_id, user_id, machine_id, error)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """, arguments: [a.sessionId, promptId, a.kind.rawValue, a.subject, a.connector, a.detail, a.failed ? 1 : 0,
-                             a.timestamp?.timeIntervalSince1970, a.toolUseId, rawId, uid, mid])
+                             a.timestamp?.timeIntervalSince1970, a.toolUseId, rawId, uid, mid, a.error])
         let id = db.lastInsertedRowID
         let text = [a.subject, a.detail].compactMap { $0 }.joined(separator: " ")
         if !text.isEmpty {

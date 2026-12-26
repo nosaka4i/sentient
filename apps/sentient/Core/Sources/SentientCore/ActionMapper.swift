@@ -48,7 +48,8 @@ public struct ActionMapper {
         let failed = result?.isError ?? false
         func make(_ kind: ActionKind, subject: String? = nil, connector: String? = nil, detail: String? = nil) -> Action {
             Action(kind: kind, subject: subject, connector: connector, detail: detail, failed: failed,
-                   timestamp: meta.timestamp, sessionId: meta.sessionId, toolUseId: call.id)
+                   timestamp: meta.timestamp, sessionId: meta.sessionId, toolUseId: call.id,
+                   error: failed ? result?.errorText : nil)
         }
 
         switch call.name {

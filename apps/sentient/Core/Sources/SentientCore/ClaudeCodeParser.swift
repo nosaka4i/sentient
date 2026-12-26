@@ -51,9 +51,25 @@ public enum ClaudeCodeParser {
         var out: [LogEvent] = []
         for b in blocks where b["type"] as? String == "tool_result" {
             guard let id = b["tool_use_id"] as? String else { continue }
-            out.append(.toolResult(ToolResult(toolUseId: id, isError: bool(b["is_error"]), writeKind: writeKind), meta: meta))
+            let isError = bool(b["is_error"])
+            let errorText = isError ? resultText(b["content"]).map { String($0.prefix(500)) } : nil
+            out.append(.toolResult(ToolResult(toolUseId: id, isError: isError, writeKind: writeKind, errorText: errorText), meta: meta))
         }
         return out.isEmpty ? [.ignored(type: "user-blocks")] : out
+    }
+
+    /// A tool result's content is either a string or a list of text blocks.
+    private static func resultText(_ content: Any?) -> String? {
+        let text: String
+        if let s = content as? String {
+            text = s
+        } else if let blocks = content as? [[String: Any]] {
+            text = blocks.compactMap { $0["text"] as? String }.joined(separator: "\n")
+        } else {
+            return nil
+        }
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? nil : trimmed
     }
 
     private static func parseAssistant(_ rec: [String: Any], _ meta: RecordMeta) -> [LogEvent] {

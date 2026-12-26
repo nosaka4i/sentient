@@ -34,9 +34,13 @@ public struct Action: Equatable {
     public var timestamp: Date?
     public var sessionId: String?
     public var toolUseId: String?
+    /// For a failed action: why, in the tool's own words.
+    public var error: String?
 
     public init(kind: ActionKind, subject: String? = nil, connector: String? = nil, detail: String? = nil,
-                failed: Bool = false, timestamp: Date? = nil, sessionId: String? = nil, toolUseId: String? = nil) {
+                failed: Bool = false, timestamp: Date? = nil, sessionId: String? = nil, toolUseId: String? = nil,
+                error: String? = nil) {
+        self.error = error
         self.kind = kind
         self.subject = subject
         self.connector = connector

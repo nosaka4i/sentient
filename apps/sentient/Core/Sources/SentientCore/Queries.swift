@@ -49,11 +49,13 @@ public struct FeedRow: Equatable, Identifiable {
     public var promptId: Int64?
     /// What the user asked, for the side panel.
     public var promptText: String?
+    /// For a failed action: why, in the tool's own words.
+    public var error: String? = nil
 }
 
 extension Store {
     private static let feedSelect = """
-        SELECT a.id, a.kind, a.subject, a.connector, a.detail, a.failed, a.ts, a.session_id, a.prompt_id,
+        SELECT a.id, a.kind, a.subject, a.connector, a.detail, a.failed, a.ts, a.session_id, a.prompt_id, a.error,
                s.agent, s.project, p.text AS prompt_text
         FROM actions a
         LEFT JOIN sessions s ON s.id = a.session_id
@@ -66,7 +68,7 @@ extension Store {
                        failed: (r["failed"] as Int) != 0,
                        timestamp: (r["ts"] as Double?).map(Date.init(timeIntervalSince1970:)),
                        agent: (r["agent"] as String?) ?? "", project: r["project"], sessionId: r["session_id"] ?? "",
-                       promptId: r["prompt_id"], promptText: r["prompt_text"])
+                       promptId: r["prompt_id"], promptText: r["prompt_text"], error: r["error"])
     }
 
     /// The activity feed, newest first. `since` nil means all time. Plain reads are left out unless asked for:

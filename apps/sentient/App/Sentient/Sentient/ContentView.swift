@@ -146,14 +146,17 @@ struct AgentChips: View {
     @EnvironmentObject var model: AppModel
 
     var body: some View {
-        HStack(spacing: 8) {
-            chip(selected: model.agentFilter == nil, help: "All agents") {
-                Text("All").font(.caption.bold())
-            } action: { model.agentFilter = nil }
-            ForEach(model.agents, id: \.self) { agent in
-                chip(selected: model.agentFilter == agent, help: AgentInfo.name(agent)) {
-                    AgentIcon(agent: agent, size: 26)
-                } action: { model.agentFilter = agent }
+        // With one agent there is nothing to choose between, so the whole row is hidden.
+        if model.agents.count > 1 {
+            HStack(spacing: 8) {
+                chip(selected: model.agentFilter == nil, help: "All agents") {
+                    Text("All").font(.caption.bold())
+                } action: { model.agentFilter = nil }
+                ForEach(model.agents, id: \.self) { agent in
+                    chip(selected: model.agentFilter == agent, help: AgentInfo.name(agent)) {
+                        AgentIcon(agent: agent, size: 26)
+                    } action: { model.agentFilter = agent }
+                }
             }
         }
     }
@@ -172,20 +175,24 @@ struct AgentChips: View {
 }
 
 /// An agent's icon: a terminal glyph for command-line agents; desktop agents will show their app's own icon.
+/// Hidden everywhere while only one agent has activity: the icon would repeat on every row and say nothing.
 struct AgentIcon: View {
+    @EnvironmentObject var model: AppModel
     let agent: String
     let size: CGFloat
 
     var body: some View {
-        RoundedRectangle(cornerRadius: size * 0.27)
-            .fill(Color.orange.opacity(0.18))
-            .frame(width: size, height: size)
-            .overlay(
-                Image(systemName: AgentInfo.isCommandLine(agent) ? "terminal" : "app")
-                    .font(.system(size: size * 0.5, weight: .semibold))
-                    .foregroundStyle(Color.orange)
-            )
-            .help(AgentInfo.name(agent))
+        if model.agents.count > 1 {
+            RoundedRectangle(cornerRadius: size * 0.27)
+                .fill(Color.orange.opacity(0.18))
+                .frame(width: size, height: size)
+                .overlay(
+                    Image(systemName: AgentInfo.isCommandLine(agent) ? "terminal" : "app")
+                        .font(.system(size: size * 0.5, weight: .semibold))
+                        .foregroundStyle(Color.orange)
+                )
+                .help(AgentInfo.name(agent))
+        }
     }
 }
 
@@ -357,6 +364,15 @@ struct DetailPanel: View {
                 }
                 .font(.caption).foregroundStyle(.secondary)
 
+                if row.failed {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("WHY IT DIDN'T HAPPEN").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                        Text(row.error ?? "The log doesn't say why.")
+                            .font(.callout).textSelection(.enabled)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                }
+
                 if let ask = row.promptText {
                     Text("“\(ask)”")
                         .font(.callout).italic().lineLimit(6)
@@ -468,6 +484,7 @@ struct PromptPanel: View {
     @EnvironmentObject var model: AppModel
     let card: PromptCard
 
+
     var body: some View {
         let shown = model.promptActions.filter { $0.kind != .read }
         let reads = model.promptActions.filter { $0.kind == .read && !$0.failed }.count
@@ -492,7 +509,7 @@ struct PromptPanel: View {
                 .font(.caption).foregroundStyle(.secondary)
 
                 Text("WHAT IT DID").font(.caption.weight(.semibold)).foregroundStyle(.secondary).padding(.top, 6)
-                if shown.isEmpty { Text("Nothing besides reading.").font(.callout).foregroundStyle(.secondary) }
+                if shown.isEmpty { Text("No action taken").font(.callout).foregroundStyle(.secondary) }
                 VStack(alignment: .leading, spacing: 8) {
                     ForEach(shown) { a in
                         HStack(spacing: 9) {
