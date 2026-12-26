@@ -108,10 +108,22 @@ struct ActivityView: View {
         }
         .toolbar {
             ToolbarItem {
-                Picker("Period", selection: $model.period) {
-                    ForEach(Period.allCases) { Text($0.rawValue).tag($0) }
+                Menu {
+                    Picker("Period", selection: $model.period) {
+                        ForEach(Period.allCases) { Text($0.rawValue).tag($0) }
+                    }
+                    .pickerStyle(.inline)
+                    .labelsHidden()
+                } label: {
+                    HStack(spacing: 8) {
+                        Text(model.period.rawValue)
+                        Image(systemName: "chevron.up.chevron.down").font(.caption2)
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 4)
                 }
-                .pickerStyle(.menu)
+                .menuIndicator(.hidden)
+                .fixedSize()
             }
         }
     }
