@@ -248,7 +248,7 @@ struct ActionPills: View {
             ForEach(Self.order.filter { (chips[$0] ?? 0) > 0 }, id: \.self) { k in
                 pill(symbol: k.symbol, count: chips[k] ?? 0, color: kindColor(k))
             }
-            if failed > 0 { pill(symbol: "nosign", count: failed, color: .secondary) }
+            if failed > 0 { pill(symbol: "exclamationmark.triangle", count: failed, color: .secondary) }
         }
     }
 

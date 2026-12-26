@@ -24,7 +24,7 @@ final class FeedTextTests: XCTestCase {
     func testAFailedActionIsNeutralAndSaysTried() {
         let t = row(.removed, subject: "/a/Downloads/notes.tmp", failed: true).text
         XCTAssertEqual(t.verb, "Tried to remove")
-        XCTAssertEqual(t.symbol, "nosign")
+        XCTAssertEqual(t.symbol, "exclamationmark.triangle")
         XCTAssertEqual(t.detail, "notes.tmp")
         XCTAssertEqual(row(.created, subject: "/a/b", failed: true).text.verb, "Tried to create")
         XCTAssertEqual(row(.network, subject: "https://x.com", failed: true).text.verb, "Tried to visit")

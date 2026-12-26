@@ -64,7 +64,7 @@ extension FeedRow {
             verb = failed ? "Tried to use" : "Used"; symbol = "wrench.and.screwdriver"
             detail = subject.isEmpty ? nil : subject
         }
-        return FeedText(verb: verb, detail: detail, subtitle: subtitle, symbol: failed ? "nosign" : symbol)
+        return FeedText(verb: verb, detail: detail, subtitle: subtitle, symbol: failed ? "exclamationmark.triangle" : symbol)
     }
 
     static func fileName(_ path: String) -> String? {
