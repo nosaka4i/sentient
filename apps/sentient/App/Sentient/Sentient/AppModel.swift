@@ -21,8 +21,7 @@ final class AppModel: ObservableObject {
     @Published var agentFilter: String? { didSet { refresh() } }
 
     /// The row open in the side panel, and the other things its prompt caused.
-    @Published var selected: FeedRow? { didSet { loadSiblings() } }
-    @Published var siblings: [FeedRow] = []
+    @Published var selected: FeedRow?
 
     /// The prompt open in the Prompts side panel, and everything it caused.
     @Published var selectedPrompt: PromptCard? { didSet { loadPromptActions() } }
@@ -124,11 +123,6 @@ final class AppModel: ObservableObject {
                 self?.refresh()
             }
         }
-    }
-
-    private func loadSiblings() {
-        guard let store, let id = selected?.promptId else { siblings = []; return }
-        siblings = ((try? store.actions(forPrompt: id)) ?? []).filter { $0.id != selected?.id && $0.kind != .read }
     }
 
     private func loadPromptActions() {

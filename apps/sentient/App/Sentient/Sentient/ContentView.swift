@@ -380,20 +380,6 @@ struct DetailPanel: View {
                         .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 8))
                 }
 
-                if !model.siblings.isEmpty {
-                    VStack(alignment: .leading, spacing: 6) {
-                        ForEach(model.siblings) { s in
-                            HStack(spacing: 8) {
-                                KindIcon(row: s, size: 24)
-                                Text(s.text.detail ?? s.text.verb).font(.callout).lineLimit(1)
-                                    .foregroundStyle(s.failed ? .secondary : .primary)
-                            }
-                            .contentShape(Rectangle())
-                            .onTapGesture { model.selected = s }
-                        }
-                    }
-                }
-
                 if let path = row.subject, path.hasPrefix("/") {
                     Label(path, systemImage: "folder").font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
                 }
