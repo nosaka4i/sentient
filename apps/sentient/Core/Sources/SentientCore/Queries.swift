@@ -99,7 +99,7 @@ extension Store {
     /// The agents that have any activity, for the chip row.
     public func agents() throws -> [String] {
         try db.read { db in
-            try String.fetchAll(db, sql: "SELECT DISTINCT agent FROM sessions WHERE agent != '' ORDER BY agent")
+            try String.fetchAll(db, sql: "SELECT agent FROM sessions WHERE agent != '' GROUP BY agent ORDER BY MAX(COALESCE(ended_at, started_at, 0)) DESC, agent")
         }
     }
 

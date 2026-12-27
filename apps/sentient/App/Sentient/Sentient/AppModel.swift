@@ -3,11 +3,16 @@ import Combine
 import Foundation
 import SentientCore
 
+/// One place in the sidebar: a screen of one agent, or Settings.
+enum SidebarItem: Hashable {
+    case page(agent: String, section: SidebarSection)
+    case settings
+}
+
 /// Everything the window shows, and the work of keeping it fresh: folder access, reading logs, querying.
 @MainActor
 final class AppModel: ObservableObject {
     @Published var hasFolder = false
-    @Published var section: SidebarSection? = .activity
     @Published var feed: [FeedRow] = []
     @Published var prompts: [PromptCard] = []
     @Published var sessions: [SessionRow] = []
@@ -16,9 +21,70 @@ final class AppModel: ObservableObject {
     @Published var lastError: String?
     @Published var syncing = false
 
-    /// What the user picked. Changing either reloads the feed.
+    /// What the user picked. Changing the period reloads the lists.
     @Published var period: Period = .allTime { didSet { refresh() } }
-    @Published var agentFilter: String? { didSet { refresh() } }
+
+    /// The sidebar: which agent and screen is open, and which agents are unfolded.
+    @Published var selection: SidebarItem? { didSet { selectionChanged() } }
+    @Published var expanded: Set<String> = []
+
+    /// The agent every list is scoped to (nil only until the first agent shows up).
+    @Published private(set) var agentFilter: String? { didSet { refresh() } }
+
+    var section: SidebarSection {
+        switch selection {
+        case .page(_, let s): return s
+        case .settings: return .settings
+        case nil: return .activity
+        }
+    }
+
+    /// Clicking an agent's name: open its Activity, unfold it, and fold the others.
+    func open(agent: String) {
+        if agentFilter != agent { expanded = [agent] }
+        expanded.insert(agent)
+        selection = .page(agent: agent, section: .activity)
+    }
+
+    /// The small arrow: fold or unfold without going anywhere. With one agent it stays unfolded.
+    func toggle(agent: String) {
+        guard agents.count > 1 else { return }
+        if expanded.contains(agent) { expanded.remove(agent) } else { expanded.insert(agent) }
+    }
+
+    /// Go to another screen of the agent that is open.
+    func show(_ s: SidebarSection) {
+        if case .page(let a, _) = selection { selection = .page(agent: a, section: s) }
+    }
+
+    private let selectionKey = "lastSelection"
+
+    private func selectionChanged() {
+        guard case .page(let agent, let s) = selection else { return }
+        if agentFilter != agent {
+            selected = nil
+            selectedPrompt = nil
+            sessionFilter = nil
+            agentFilter = agent
+        }
+        expanded.insert(agent)
+        UserDefaults.standard.set("\(agent)|\(s.rawValue)", forKey: selectionKey)
+    }
+
+    /// Opens something sensible once the agents are known: where the user last was, else the most recently active agent.
+    private func chooseSelection() {
+        if case .settings = selection { return }
+        if case .page(let a, _) = selection, agents.contains(a) { return }
+        guard !agents.isEmpty else { return }
+        if let saved = UserDefaults.standard.string(forKey: selectionKey) {
+            let parts = saved.split(separator: "|").map(String.init)
+            if parts.count == 2, agents.contains(parts[0]), let s = SidebarSection(rawValue: parts[1]), s != .settings {
+                selection = .page(agent: parts[0], section: s)
+                return
+            }
+        }
+        selection = .page(agent: agents[0], section: .activity)
+    }
 
     /// The row open in the side panel, and the other things its prompt caused.
     @Published var selected: FeedRow?
@@ -33,11 +99,14 @@ final class AppModel: ObservableObject {
     func open(session: SessionRow) {
         selectedPrompt = nil
         sessionFilter = session
-        section = .prompts
+        show(.prompts)
     }
 
     /// When the window was last opened before this launch (for "Since I last looked").
     let lastLooked: Date?
+
+    /// Something changed while a refresh was running; run once more when it ends.
+    private var refreshAgain = false
 
     private let store: Store?
     private var claudeRoot: URL?
@@ -133,7 +202,7 @@ final class AppModel: ObservableObject {
     /// Reads whatever is new in the logs, then reloads what the window shows.
     func refresh() {
         guard let store else { return }
-        if syncing { return }
+        if syncing { refreshAgain = true; return }
         syncing = true
         let root = claudeRoot
         let now = Date()
@@ -161,6 +230,8 @@ final class AppModel: ObservableObject {
                 self.bars = bars
                 if let failure { self.lastError = failure }
                 self.syncing = false
+                self.chooseSelection()
+                if self.refreshAgain { self.refreshAgain = false; self.refresh() }
             }
         }
     }

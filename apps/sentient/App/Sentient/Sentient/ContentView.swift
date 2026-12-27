@@ -25,20 +25,30 @@ struct ContentView: View {
         if model.hasFolder {
             NavigationSplitView {
                 VStack(spacing: 0) {
-                    List(selection: $model.section) {
-                        ForEach([SidebarSection.activity, .prompts, .sessions, .connectors]) { s in
-                            Label(s.rawValue, systemImage: s.icon).tag(s)
+                    List(selection: $model.selection) {
+                        ForEach(model.agents, id: \.self) { agent in
+                            AgentHeader(agent: agent)
+                            if model.agents.count == 1 || model.expanded.contains(agent) {
+                                ForEach([SidebarSection.activity, .prompts, .sessions, .connectors]) { s in
+                                    Label(s.rawValue, systemImage: s.icon)
+                                        .padding(.leading, 16)
+                                        .tag(SidebarItem.page(agent: agent, section: s))
+                                }
+                            }
+                        }
+                        if model.agents.isEmpty {
+                            Text("No agents yet").foregroundStyle(.secondary)
                         }
                     }
-                    List(selection: $model.section) {
-                        Label("Settings", systemImage: SidebarSection.settings.icon).tag(SidebarSection.settings)
+                    List(selection: $model.selection) {
+                        Label("Settings", systemImage: SidebarSection.settings.icon).tag(SidebarItem.settings)
                     }
                     .frame(height: 52)
                     .scrollDisabled(true)
                 }
-                .navigationSplitViewColumnWidth(min: 150, ideal: 160, max: 200)
+                .navigationSplitViewColumnWidth(min: 170, ideal: 190, max: 240)
             } detail: {
-                switch model.section ?? .activity {
+                switch model.section {
                 case .activity: ActivityView()
                 case .prompts: PromptsView()
                 case .sessions: SessionsView()
@@ -51,6 +61,29 @@ struct ContentView: View {
         } else {
             FirstRunView()
         }
+    }
+}
+
+/// An agent in the sidebar: the arrow folds its screens, the rest of the row opens its Activity.
+struct AgentHeader: View {
+    @EnvironmentObject var model: AppModel
+    let agent: String
+
+    var body: some View {
+        let single = model.agents.count == 1
+        HStack(spacing: 6) {
+            Image(systemName: single || model.expanded.contains(agent) ? "chevron.down" : "chevron.right")
+                .font(.caption2).foregroundStyle(.secondary)
+                .frame(width: 14, height: 22)
+                .opacity(single ? 0 : 1)
+                .contentShape(Rectangle())
+                .onTapGesture { model.toggle(agent: agent) }
+            AgentIcon(agent: agent, size: 22)
+            Text(AgentInfo.name(agent)).fontWeight(.semibold).lineLimit(1)
+            Spacer(minLength: 0)
+        }
+        .contentShape(Rectangle())
+        .onTapGesture { model.open(agent: agent) }
     }
 }
 
@@ -142,57 +175,21 @@ struct BarGraph: View {
     }
 }
 
-struct AgentChips: View {
-    @EnvironmentObject var model: AppModel
-
-    var body: some View {
-        // With one agent there is nothing to choose between, so the whole row is hidden.
-        if model.agents.count > 1 {
-            HStack(spacing: 8) {
-                chip(selected: model.agentFilter == nil, help: "All agents") {
-                    Text("All").font(.caption.bold())
-                } action: { model.agentFilter = nil }
-                ForEach(model.agents, id: \.self) { agent in
-                    chip(selected: model.agentFilter == agent, help: AgentInfo.name(agent)) {
-                        AgentIcon(agent: agent, size: 26)
-                    } action: { model.agentFilter = agent }
-                }
-            }
-        }
-    }
-
-    private func chip<Content: View>(selected: Bool, help: String, @ViewBuilder content: () -> Content, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            content()
-                .frame(width: 34, height: 34)
-                .background(.quaternary.opacity(0.6), in: RoundedRectangle(cornerRadius: 10))
-                .overlay(RoundedRectangle(cornerRadius: 10).stroke(selected ? Color.accentColor : .clear, lineWidth: 2))
-                .opacity(selected ? 1 : 0.6)
-        }
-        .buttonStyle(.plain)
-        .help(help)
-    }
-}
-
 /// An agent's icon: a terminal glyph for command-line agents; desktop agents will show their app's own icon.
-/// Hidden everywhere while only one agent has activity: the icon would repeat on every row and say nothing.
+/// Used once, next to the agent's name in the sidebar.
 struct AgentIcon: View {
-    @EnvironmentObject var model: AppModel
     let agent: String
     let size: CGFloat
 
     var body: some View {
-        if model.agents.count > 1 {
-            RoundedRectangle(cornerRadius: size * 0.27)
-                .fill(Color.orange.opacity(0.18))
-                .frame(width: size, height: size)
-                .overlay(
-                    Image(systemName: AgentInfo.isCommandLine(agent) ? "terminal" : "app")
-                        .font(.system(size: size * 0.5, weight: .semibold))
-                        .foregroundStyle(Color.orange)
-                )
-                .help(AgentInfo.name(agent))
-        }
+        RoundedRectangle(cornerRadius: size * 0.27)
+            .fill(Color.orange.opacity(0.18))
+            .frame(width: size, height: size)
+            .overlay(
+                Image(systemName: AgentInfo.isCommandLine(agent) ? "terminal" : "app")
+                    .font(.system(size: size * 0.5, weight: .semibold))
+                    .foregroundStyle(Color.orange)
+            )
     }
 }
 
@@ -269,31 +266,16 @@ struct ActivityView: View {
     @EnvironmentObject var model: AppModel
 
     var body: some View {
-        let groups = Activity.groupByAgent(model.feed)
-        let sections = model.agentFilter == nil && groups.count > 1
         HStack(spacing: 0) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 10) {
                     if let e = model.lastError { Text(e).font(.caption).foregroundStyle(.red) }
                     HeaderView(count: model.feed.count, showBars: true)
-                    AgentChips()
                     if model.feed.isEmpty {
                         Text("Nothing happened in this period.")
                             .foregroundStyle(.secondary).padding(.top, 30).frame(maxWidth: .infinity)
                     }
-                    if sections {
-                        ForEach(groups, id: \.agent) { g in
-                            HStack(spacing: 9) {
-                                AgentIcon(agent: g.agent, size: 22)
-                                Text(AgentInfo.name(g.agent)).fontWeight(.semibold)
-                                Text("\(g.rows.count)").foregroundStyle(.secondary)
-                            }
-                            .padding(.top, 14).padding(.leading, 8)
-                            rows(g.rows)
-                        }
-                    } else {
-                        rows(model.feed)
-                    }
+                    rows(model.feed)
                 }
                 .padding(.horizontal, 24).padding(.vertical, 20)
             }
@@ -356,13 +338,10 @@ struct DetailPanel: View {
                     Spacer()
                     Button { model.selected = nil } label: { Image(systemName: "xmark") }.buttonStyle(.plain)
                 }
-                HStack(spacing: 6) {
-                    if let ts = row.timestamp {
-                        Text("\(ts.formatted(.dateTime.month(.abbreviated).day())) · \(ts.formatted(.dateTime.hour().minute()))")
-                    }
-                    AgentIcon(agent: row.agent, size: 18)
+                if let ts = row.timestamp {
+                    Text("\(ts.formatted(.dateTime.month(.abbreviated).day())) · \(ts.formatted(.dateTime.hour().minute()))")
+                        .font(.caption).foregroundStyle(.secondary)
                 }
-                .font(.caption).foregroundStyle(.secondary)
 
                 if row.failed {
                     VStack(alignment: .leading, spacing: 4) {
@@ -410,7 +389,6 @@ struct PromptsView: View {
                 VStack(alignment: .leading, spacing: 10) {
                     if let e = model.lastError { Text(e).font(.caption).foregroundStyle(.red) }
                     HeaderView(count: model.prompts.count, noun: model.prompts.count == 1 ? "prompt" : "prompts")
-                    AgentChips()
                     if let s = model.sessionFilter {
                         HStack(spacing: 8) {
                             Image(systemName: "rectangle.stack").foregroundStyle(.secondary)
@@ -490,7 +468,6 @@ struct PromptPanel: View {
                         Text("\(ts.formatted(.dateTime.month(.abbreviated).day())) · \(ts.formatted(.dateTime.hour().minute()))")
                     }
                     if let ms = card.durationMs { Text("· \(Activity.duration(ms: ms))") }
-                    AgentIcon(agent: card.agent, size: 18)
                 }
                 .font(.caption).foregroundStyle(.secondary)
 
@@ -508,7 +485,7 @@ struct PromptPanel: View {
                         }
                         .opacity(a.failed ? 0.6 : 1)
                         .contentShape(Rectangle())
-                        .onTapGesture { model.section = .activity; model.selected = a }
+                        .onTapGesture { model.show(.activity); model.selected = a }
                     }
                 }
                 if reads > 0 {
@@ -531,7 +508,6 @@ struct SessionsView: View {
             VStack(alignment: .leading, spacing: 10) {
                 if let e = model.lastError { Text(e).font(.caption).foregroundStyle(.red) }
                 HeaderView(count: model.sessions.count, noun: model.sessions.count == 1 ? "session" : "sessions")
-                AgentChips()
                 if model.sessions.isEmpty {
                     Text("No sessions in this period.")
                         .foregroundStyle(.secondary).padding(.top, 30).frame(maxWidth: .infinity)
@@ -559,7 +535,6 @@ struct SessionRowView: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
-            AgentIcon(agent: session.agent, size: 26)
             VStack(alignment: .leading, spacing: 3) {
                 Text(session.project ?? "Unknown project").fontWeight(.semibold).lineLimit(1)
                 Text(subtitle).font(.caption).foregroundStyle(.secondary)
