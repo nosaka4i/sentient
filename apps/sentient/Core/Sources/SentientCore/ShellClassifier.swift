@@ -21,6 +21,19 @@ public enum ShellClassifier {
         return pieces
     }
 
+    /// For an `mv` with one source and one destination, the source as typed (the classifier keeps only the destination).
+    public static func moveSource(_ command: String) -> String? {
+        for segment in segments(command) {
+            var tokens = segment
+            while let first = tokens.first, isAssignment(first) || prefixes.contains(first) { tokens.removeFirst() }
+            let cleaned = withoutRedirects(tokens)
+            guard cleaned.first == "mv" else { continue }
+            let plain = cleaned.dropFirst().filter { !$0.hasPrefix("-") }
+            return plain.count == 2 ? plain[0] : nil
+        }
+        return nil
+    }
+
     // MARK: - rules
 
     // Read a file when one is named (with no path they read the pipe, which is not a file read).

@@ -31,7 +31,7 @@ struct ContentView: View {
                             if model.agents.count == 1 || model.expanded.contains(agent) {
                                 ForEach([SidebarSection.activity, .prompts, .sessions, .connectors]) { s in
                                     Label(s.rawValue, systemImage: s.icon)
-                                        .padding(.leading, 16)
+                                        .padding(.leading, 30)
                                         .tag(SidebarItem.page(agent: agent, section: s))
                                 }
                             }

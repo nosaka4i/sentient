@@ -2,7 +2,7 @@ import Foundation
 
 /// The plain words and icon for one feed row. Kept in Core so the wording is tested without the UI.
 public struct FeedText: Equatable {
-    /// The verb: "Created", or "Tried to remove" for an action that did not happen.
+    /// The verb: "Created", or "Create" for an action that did not happen (the warning icon says it failed).
     public var verb: String
     /// What it was about: a file name, a site, an app. Shown after the verb.
     public var detail: String?
@@ -22,23 +22,39 @@ extension FeedRow {
 
         switch kind {
         case .read:
-            verb = failed ? "Tried to read" : "Read"; symbol = "eye"
+            verb = "Read"; symbol = "eye"
             (detail, subtitle) = (FeedRow.fileName(subject), FeedRow.folderName(subject))
         case .created:
-            verb = failed ? "Tried to create" : "Created"; symbol = "plus"
+            verb = failed ? "Create" : "Created"; symbol = "plus"
             (detail, subtitle) = (FeedRow.fileName(subject), FeedRow.folderName(subject))
         case .updated:
-            verb = failed ? "Tried to update" : "Updated"; symbol = "pencil"
+            verb = failed ? "Update" : "Updated"; symbol = "pencil"
             (detail, subtitle) = (FeedRow.fileName(subject), FeedRow.folderName(subject))
         case .removed:
-            verb = failed ? "Tried to remove" : "Removed"; symbol = "trash"
+            verb = failed ? "Remove" : "Removed"; symbol = "trash"
             (detail, subtitle) = (FeedRow.fileName(subject), FeedRow.folderName(subject))
         case .moved:
-            verb = failed ? "Tried to move" : "Moved"; symbol = "arrow.left.arrow.right"
-            detail = FeedRow.fileName(subject)
-            subtitle = FeedRow.folderName(subject).map { "to \($0)" }
+            symbol = "arrow.left.arrow.right"
+            if let source = ShellClassifier.moveSource(self.detail ?? "") {
+                // Same folder: a rename, "hello.txt to hi.txt". Otherwise a move, "hello.txt to tmp".
+                let sameFolder = (source as NSString).deletingLastPathComponent == (subject as NSString).deletingLastPathComponent
+                let from = FeedRow.fileName(source) ?? source
+                if sameFolder {
+                    verb = failed ? "Rename" : "Renamed"
+                    detail = "\(from) to \(FeedRow.fileName(subject) ?? subject)"
+                    subtitle = FeedRow.folderName(subject)
+                } else {
+                    verb = failed ? "Move" : "Moved"
+                    let sameName = FeedRow.fileName(source) == FeedRow.fileName(subject)
+                    detail = "\(from) to \((sameName ? FeedRow.folderName(subject) : FeedRow.fileName(subject)) ?? subject)"
+                }
+            } else {
+                verb = failed ? "Move" : "Moved"
+                detail = FeedRow.fileName(subject)
+                subtitle = FeedRow.folderName(subject).map { "to \($0)" }
+            }
         case .network:
-            verb = failed ? "Tried to visit" : "Visited"; symbol = "globe"
+            verb = failed ? "Visit" : "Visited"; symbol = "globe"
             if let host = FeedRow.host(subject) {
                 detail = host
                 let address = FeedRow.address(subject)
@@ -50,18 +66,18 @@ extension FeedRow {
             verb = "Source control"; symbol = "arrow.triangle.branch"
             detail = subject.isEmpty ? nil : subject
         case .appCalled:
-            verb = failed ? "Tried to open" : "Opened"; symbol = "macwindow"
+            verb = failed ? "Open" : "Opened"; symbol = "macwindow"
             detail = subject.isEmpty ? nil : subject
         case .connector:
-            verb = failed ? "Tried to use" : "Used"; symbol = "puzzlepiece.extension"
+            verb = failed ? "Use" : "Used"; symbol = "puzzlepiece.extension"
             detail = connector.map(FeedRow.connectorName)
             subtitle = subject.isEmpty ? nil : subject
         case .ranCommand:
-            verb = failed ? "Tried to run a command" : "Ran a command"; symbol = "terminal"
+            verb = failed ? "Run a command" : "Ran a command"; symbol = "terminal"
             detail = nil
             subtitle = self.detail.map { String($0.prefix(80)) }
         case .usedTool:
-            verb = failed ? "Tried to use" : "Used"; symbol = "wrench.and.screwdriver"
+            verb = failed ? "Use" : "Used"; symbol = "wrench.and.screwdriver"
             detail = subject.isEmpty ? nil : subject
         }
         return FeedText(verb: verb, detail: detail, subtitle: subtitle, symbol: failed ? "exclamationmark.triangle" : symbol)
