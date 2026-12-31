@@ -61,6 +61,10 @@ public struct ActionMapper {
             return [make(result?.writeKind == "create" ? .created : .updated, subject: call.filePath)]
         case "Edit", "MultiEdit", "NotebookEdit":
             return [make(.updated, subject: call.filePath)]
+        case "Delete":
+            return [make(.removed, subject: call.filePath)]
+        case "Move":
+            return [make(.moved, subject: call.filePath)]
         case "WebFetch":
             return [make(.network, subject: call.url)]
         case "WebSearch":

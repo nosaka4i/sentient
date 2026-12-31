@@ -60,7 +60,7 @@ struct ContentView: View {
                 case .prompts: PromptsView()
                 case .sessions: SessionsView()
                 case .connectors: Placeholder(title: "Connectors")
-                case .settings: Placeholder(title: "Settings")
+                case .settings: SettingsView()
                 }
             }
             .navigationTitle("Sentient")
@@ -120,21 +120,131 @@ struct Placeholder: View {
     }
 }
 
+/// What the user is told about an agent in the setup page and in Settings.
+extension AgentFolder {
+    var summary: String { "Shows what \(AgentInfo.name(rawValue)) did. Reads your \(folderName) folder." }
+}
+
+/// The first screen, shown until one agent is connected.
 struct FirstRunView: View {
+    var body: some View { AgentsPage(firstRun: true) }
+}
+
+/// Settings: the same page, after the first screen.
+struct SettingsView: View {
+    var body: some View { AgentsPage(firstRun: false) }
+}
+
+/// The agents we can read, each on a card with Connect. One is enough to get in. A connected card shows how
+/// reading went where the description was, so a problem (nothing read, records not recognised) is easy to see and report.
+struct AgentsPage: View {
     @EnvironmentObject var model: AppModel
+    let firstRun: Bool
+
+    private static let soon = ["OpenClaw", "Claude Desktop"]
 
     var body: some View {
-        VStack(spacing: 14) {
-            Image(systemName: "eye").font(.system(size: 44)).foregroundStyle(.secondary)
-            Text("See what your AI agents did").font(.title2.bold())
-            Text("Sentient shows what Claude Code did as a result of your prompts.\nIt reads the log files Claude Code already keeps. Nothing leaves your Mac.")
-                .multilineTextAlignment(.center).foregroundStyle(.secondary)
-            Button("Choose your .claude folder…") { model.grantFolder() }
-                .buttonStyle(.borderedProminent).controlSize(.large)
-            if let e = model.lastError { Text(e).foregroundStyle(.red).font(.caption) }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(firstRun ? "See what your agents are doing" : "Settings").font(.title.bold())
+                Text(firstRun ? "It reads the log files your agents already keep. Nothing leaves your Mac. Connect the ones you use."
+                              : "Where Sentient reads from. Connect the agents you use.")
+                    .foregroundStyle(.secondary).padding(.bottom, 14)
+
+                SectionLabel("SUPPORTED AGENTS")
+                ForEach(AgentFolder.allCases) { agent in
+                    HStack(spacing: 14) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(AgentInfo.name(agent.rawValue)).font(.system(size: 15, weight: .semibold))
+                            description(agent)
+                        }
+                        Spacer(minLength: 8)
+                        if model.allowed.contains(agent) {
+                            OutlineButton(title: "Change…") { model.grantFolder(agent) }
+                            // The sidebar lists an agent once something of its has been read; Open goes straight to it.
+                            if model.agents.contains(agent.rawValue) {
+                                ConnectButton(title: "Open") { model.open(agent: agent.rawValue) }
+                            }
+                        } else {
+                            ConnectButton { model.grantFolder(agent) }
+                        }
+                    }
+                    .padding(.horizontal, 18).padding(.vertical, 16)
+                    .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 14))
+                    .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.primary.opacity(0.12), lineWidth: 1))
+                }
+
+                SectionLabel("COMING SOON").padding(.top, 18)
+                LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
+                    ForEach(Self.soon, id: \.self) { name in
+                        Text(name).font(.system(size: 15, weight: .semibold))
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.horizontal, 16).padding(.vertical, 14)
+                            .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.primary.opacity(0.12), lineWidth: 1))
+                            .opacity(0.5)
+                    }
+                }
+
+                Text("Connect opens a window already pointed at the agent's folder. Press Allow once. Then you can connect another, or open the agent from the sidebar.")
+                    .font(.caption).foregroundStyle(.secondary).padding(.top, 10)
+                if let e = model.lastError { Text(e).foregroundStyle(.red).font(.caption) }
+            }
+            .frame(maxWidth: 560)
+            .padding(.horizontal, 30).padding(.vertical, 40)
+            .frame(maxWidth: .infinity)
         }
-        .padding(40)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    /// The grey line under an agent's name: what it is, or (once connected) how reading it went.
+    private func description(_ agent: AgentFolder) -> Text {
+        guard model.allowed.contains(agent) else {
+            return Text(agent.summary).font(.callout).foregroundColor(.secondary)
+        }
+        let s = model.statuses[agent] ?? AgentStatus(sessions: 0, unrecognised: 0)
+        let allowed = Text("Allowed").foregroundColor(Theme.accent)
+        var rest = " · \(agent.folderName) · \(s.sessions) session\(s.sessions == 1 ? "" : "s") read"
+        if s.sessions == 0 {
+            rest += " · no session logs found in this folder. Has \(AgentInfo.name(agent.rawValue)) been used on this Mac?"
+        } else {
+            rest += " · \(s.unrecognised) record\(s.unrecognised == 1 ? "" : "s") not recognised"
+        }
+        return (allowed + Text(rest).foregroundColor(.secondary)).font(.callout)
+    }
+}
+
+/// A small grey caps heading, as on pro and Ollama's page.
+struct SectionLabel: View {
+    let text: String
+    init(_ text: String) { self.text = text }
+    var body: some View {
+        Text(text).font(.system(size: 12, weight: .medium)).tracking(1).foregroundStyle(.secondary).padding(.bottom, 2)
+    }
+}
+
+/// The white pill button on an agent's card.
+struct ConnectButton: View {
+    var title = "Connect"
+    let action: () -> Void
+    var body: some View {
+        Button(action: action) {
+            Text(title).font(.system(size: 14, weight: .semibold)).foregroundStyle(Color(white: 0.06))
+                .padding(.horizontal, 20).padding(.vertical, 7)
+                .background(Color(white: 0.95), in: Capsule())
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+/// The quieter pill beside it (Change…): same shape, outlined.
+struct OutlineButton: View {
+    let title: String
+    let action: () -> Void
+    var body: some View {
+        Button(action: action) {
+            Text(title).font(.system(size: 14)).padding(.horizontal, 18).padding(.vertical, 6)
+                .overlay(Capsule().stroke(Color.primary.opacity(0.25), lineWidth: 1))
+        }
+        .buttonStyle(.plain)
     }
 }
 
@@ -265,7 +375,7 @@ struct AgentIcon: View {
             .fill(Color.orange.opacity(0.18))
             .frame(width: size, height: size)
             .overlay(
-                Image(systemName: AgentInfo.isCommandLine(agent) ? "terminal" : "app")
+                Image(systemName: AgentInfo.symbol(agent))
                     .font(.system(size: size * 0.5, weight: .semibold))
                     .foregroundStyle(Color.orange)
             )

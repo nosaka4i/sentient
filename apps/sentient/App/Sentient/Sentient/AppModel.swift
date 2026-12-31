@@ -3,6 +3,16 @@ import Combine
 import Foundation
 import SentientCore
 
+/// An agent whose logs we read from a folder the user allows.
+enum AgentFolder: String, CaseIterable, Identifiable {
+    case claudeCode = "claude-code", codex
+    var id: String { rawValue }
+    /// The folder's name in the home folder.
+    var folderName: String { self == .claudeCode ? ".claude" : ".codex" }
+    /// Where the access permission is remembered. Claude Code keeps its original key so earlier installs still work.
+    var bookmarkKey: String { self == .claudeCode ? "claudeFolderBookmark" : "codexFolderBookmark" }
+}
+
 /// One place in the sidebar: a screen of one agent, or Settings.
 enum SidebarItem: Hashable {
     case page(agent: String, section: SidebarSection)
@@ -13,6 +23,9 @@ enum SidebarItem: Hashable {
 @MainActor
 final class AppModel: ObservableObject {
     @Published var hasFolder = false
+    /// Which agents' folders the user has allowed, and how reading each went (for Settings).
+    @Published var allowed: Set<AgentFolder> = []
+    @Published var statuses: [AgentFolder: AgentStatus] = [:]
     @Published var feed: [FeedRow] = []
     @Published var prompts: [PromptCard] = []
     @Published var sessions: [SessionRow] = []
@@ -117,8 +130,7 @@ final class AppModel: ObservableObject {
     private var refreshAgain = false
 
     private let store: Store?
-    private var claudeRoot: URL?
-    private let bookmarkKey = "claudeFolderBookmark"
+    private var roots: [AgentFolder: URL] = [:]
     private let lastLookedKey = "lastLaunchTime"
 
     init() {
@@ -136,13 +148,13 @@ final class AppModel: ObservableObject {
             lastError = "Could not open the database: \(error.localizedDescription)"
         }
         store = s
-        restoreFolder()
+        restoreFolders()
         refresh()
         startLoop()
     }
 
     var version: String {
-        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.2.0"
+        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.3.0"
     }
 
     // MARK: folder access
@@ -155,39 +167,44 @@ final class AppModel: ObservableObject {
         return URL(fileURLWithPath: NSHomeDirectory())
     }
 
-    func grantFolder() {
+    /// The user picks a folder for each agent they use: its logs live there. One is enough to start.
+    func grantFolder(_ agent: AgentFolder) {
         let panel = NSOpenPanel()
-        panel.message = "Choose your .claude folder so Sentient can show what Claude Code did."
+        panel.message = "Choose your \(agent.folderName) folder so Sentient can show what \(AgentInfo.name(agent.rawValue)) did."
         panel.prompt = "Allow"
         panel.canChooseFiles = false
         panel.canChooseDirectories = true
         panel.allowsMultipleSelection = false
         panel.showsHiddenFiles = true
-        panel.directoryURL = realHome.appendingPathComponent(".claude", isDirectory: true)
+        panel.directoryURL = realHome.appendingPathComponent(agent.folderName, isDirectory: true)
         guard panel.runModal() == .OK, let url = panel.url else { return }
         do {
             let data = try url.bookmarkData(options: .withSecurityScope, includingResourceValuesForKeys: nil, relativeTo: nil)
-            UserDefaults.standard.set(data, forKey: bookmarkKey)
-            use(folder: url)
+            UserDefaults.standard.set(data, forKey: agent.bookmarkKey)
+            use(folder: url, for: agent)
+            selection = .settings   // stay on Settings so the user can connect the next agent
             refresh()
         } catch {
             lastError = "Could not remember the folder: \(error.localizedDescription)"
         }
     }
 
-    private func restoreFolder() {
-        guard let data = UserDefaults.standard.data(forKey: bookmarkKey) else { return }
-        var stale = false
-        guard let url = try? URL(resolvingBookmarkData: data, options: .withSecurityScope, relativeTo: nil, bookmarkDataIsStale: &stale) else { return }
-        use(folder: url)
-        if stale, let fresh = try? url.bookmarkData(options: .withSecurityScope, includingResourceValuesForKeys: nil, relativeTo: nil) {
-            UserDefaults.standard.set(fresh, forKey: bookmarkKey)
+    private func restoreFolders() {
+        for agent in AgentFolder.allCases {
+            guard let data = UserDefaults.standard.data(forKey: agent.bookmarkKey) else { continue }
+            var stale = false
+            guard let url = try? URL(resolvingBookmarkData: data, options: .withSecurityScope, relativeTo: nil, bookmarkDataIsStale: &stale) else { continue }
+            use(folder: url, for: agent)
+            if stale, let fresh = try? url.bookmarkData(options: .withSecurityScope, includingResourceValuesForKeys: nil, relativeTo: nil) {
+                UserDefaults.standard.set(fresh, forKey: agent.bookmarkKey)
+            }
         }
     }
 
-    private func use(folder: URL) {
+    private func use(folder: URL, for agent: AgentFolder) {
         _ = folder.startAccessingSecurityScopedResource()
-        claudeRoot = folder
+        roots[agent] = folder
+        allowed.insert(agent)
         hasFolder = true
     }
 
@@ -222,16 +239,22 @@ final class AppModel: ObservableObject {
         guard let store else { return }
         if syncing { refreshAgain = true; return }
         syncing = true
-        let root = claudeRoot
+        let claudeRoot = roots[.claudeCode]
+        let codexRoot = roots[.codex]
         let now = Date()
         let since = period.start(now: now, lastLooked: lastLooked)
         let agent = agentFilter
         let sessionId = sessionFilter?.id
         Task.detached(priority: .utility) { [weak self] in
             var failure: String?
-            if let root {
-                do { try LogSync.sync(claudeRoot: root, store: store) } catch { failure = "Reading logs failed: \(error.localizedDescription)" }
+            if let claudeRoot {
+                do { try LogSync.sync(claudeRoot: claudeRoot, store: store) } catch { failure = "Reading Claude Code logs failed: \(error.localizedDescription)" }
             }
+            if let codexRoot {
+                do { try LogSync.sync(codexRoot: codexRoot, store: store) } catch { failure = "Reading Codex logs failed: \(error.localizedDescription)" }
+            }
+            var statuses: [AgentFolder: AgentStatus] = [:]
+            for a in AgentFolder.allCases { statuses[a] = try? store.agentStatus(agent: a.rawValue) }
             let feed = (try? store.feed(since: since, agent: agent)) ?? []
             let prompts = (try? store.prompts(since: since, agent: agent, sessionId: sessionId)) ?? []
             let sessions = (try? store.sessions(since: since, agent: agent)) ?? []
@@ -255,6 +278,7 @@ final class AppModel: ObservableObject {
                 self.alertCounts = counts
                 self.bars = bars
                 self.counts = tileCounts
+                self.statuses = statuses
                 if let failure { self.lastError = failure }
                 self.syncing = false
                 self.chooseSelection()

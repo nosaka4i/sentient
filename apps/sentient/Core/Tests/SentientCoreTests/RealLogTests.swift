@@ -41,6 +41,7 @@ final class RealLogTests: XCTestCase {
                 case let .toolCall(c, _): counts["toolCall", default: 0] += 1; tools[c.name, default: 0] += 1
                 case .toolResult: counts["toolResult", default: 0] += 1
                 case .turnEnd: counts["turnEnd", default: 0] += 1
+                case .sessionStart: counts["sessionStart", default: 0] += 1
                 case .ignored: counts["ignored", default: 0] += 1
                 case let .unknown(t): counts["unknown", default: 0] += 1; unknownTypes[t, default: 0] += 1
                 case .malformed: malformed += 1

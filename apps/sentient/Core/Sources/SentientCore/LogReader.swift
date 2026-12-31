@@ -51,6 +51,23 @@ public enum LogReader {
     }
 }
 
+extension LogReader {
+    /// Every session log under a Codex folder (`~/.codex`): `sessions/YYYY/MM/DD/rollout-*.jsonl`.
+    public static func codexSessionFiles(under codexRoot: URL) -> [URL] {
+        let sessions = codexRoot.appendingPathComponent("sessions")
+        guard let en = FileManager.default.enumerator(at: sessions, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles]) else { return [] }
+        var out: [URL] = []
+        for case let u as URL in en where u.pathExtension == "jsonl" && u.lastPathComponent.hasPrefix("rollout-") { out.append(u) }
+        return out.sorted { $0.path < $1.path }
+    }
+
+    /// The first line of a file, or nil when it is empty or its first line is not finished yet.
+    static func firstLine(of file: URL) -> Data? {
+        guard let batch = try? readNew(file: file, from: 0, maxBytes: 1), let first = batch.lines.first else { return nil }
+        return first.data
+    }
+}
+
 public struct SyncStats: Equatable {
     public var files = 0
     public var lines = 0
@@ -64,23 +81,42 @@ public enum LogSync {
     public static func sync(claudeRoot: URL, store: Store, batchBytes: Int = 8 << 20) throws -> SyncStats {
         var stats = SyncStats()
         for file in LogReader.sessionFiles(under: claudeRoot) {
-            let key = file.path
-            var offset = try store.offset(of: key)
-            let size = (try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
-            if offset == size { continue }
-            var touched = false
-            while true {
-                let batch = try LogReader.readNew(file: file, from: offset, maxBytes: batchBytes)
-                if batch.lines.isEmpty && batch.newOffset == offset { break }
-                try store.ingest(file: key, lines: batch.lines, newOffset: batch.newOffset)
-                stats.lines += batch.lines.count
-                stats.bytes += batch.newOffset - offset
-                offset = batch.newOffset
-                touched = true
-                if batch.reachedEnd { break }
-            }
-            if touched { stats.files += 1 }
+            try sync(file: file, agent: "claude-code", store: store, batchBytes: batchBytes, stats: &stats)
         }
         return stats
+    }
+
+    /// The same for a Codex folder (`~/.codex`). A subagent's log is skipped: it replays its parent's history.
+    @discardableResult
+    public static func sync(codexRoot: URL, store: Store, batchBytes: Int = 8 << 20) throws -> SyncStats {
+        var stats = SyncStats()
+        for file in LogReader.codexSessionFiles(under: codexRoot) {
+            // Only a file we have not read yet needs the check; one we have read was not a subagent's.
+            if try store.offset(of: file.path) == 0 {
+                guard let first = LogReader.firstLine(of: file) else { continue }   // empty or half-written: try next time
+                if CodexParser.isSubagentLog(firstLine: first) { continue }
+            }
+            try sync(file: file, agent: CodexParser.agentName, store: store, batchBytes: batchBytes, stats: &stats)
+        }
+        return stats
+    }
+
+    private static func sync(file: URL, agent: String, store: Store, batchBytes: Int, stats: inout SyncStats) throws {
+        let key = file.path
+        var offset = try store.offset(of: key)
+        let size = (try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+        if offset == size { return }
+        var touched = false
+        while true {
+            let batch = try LogReader.readNew(file: file, from: offset, maxBytes: batchBytes)
+            if batch.lines.isEmpty && batch.newOffset == offset { break }
+            try store.ingest(file: key, agent: agent, lines: batch.lines, newOffset: batch.newOffset)
+            stats.lines += batch.lines.count
+            stats.bytes += batch.newOffset - offset
+            offset = batch.newOffset
+            touched = true
+            if batch.reachedEnd { break }
+        }
+        if touched { stats.files += 1 }
     }
 }

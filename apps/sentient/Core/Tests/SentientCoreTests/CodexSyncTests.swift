@@ -1,0 +1,121 @@
+import XCTest
+@testable import SentientCore
+
+final class CodexSyncTests: XCTestCase {
+    private let main = "01a1bdd6-8841-70c3-8f7b-501198dc59a4"
+    private let sub = "01a1be16-f4ac-7053-94f4-d6745d85e506"
+    private var root: URL!
+
+    override func setUpWithError() throws {
+        root = FileManager.default.temporaryDirectory.appendingPathComponent("codex-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+    }
+
+    override func tearDownWithError() throws {
+        try? FileManager.default.removeItem(at: root)
+    }
+
+    private func write(_ id: String, _ lines: [String], day: String = "2026/11/09") throws -> URL {
+        let dir = root.appendingPathComponent("sessions/\(day)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let file = dir.appendingPathComponent("rollout-2026-11-09T01-05-15-\(id).jsonl")
+        try (lines.joined(separator: "\n") + "\n").write(to: file, atomically: true, encoding: .utf8)
+        return file
+    }
+
+    private func item(_ item: String, ts: String) -> String {
+        #"{"timestamp":"\#(ts)","type":"event_msg","payload":{"type":"item_completed","item":\#(item)}}"#
+    }
+
+    private var mainSession: [String] {
+        [
+            #"{"timestamp":"2026-11-09T01:05:15.000Z","type":"session_meta","payload":{"id":"\#(main)","cwd":"/work/invoices","thread_source":"user","source":"exec"}}"#,
+            item(#"{"type":"UserMessage","id":"u1","content":[{"type":"text","text":"look around"}]}"#, ts: "2026-11-09T01:05:20.000Z"),
+            item(#"{"type":"CommandExecution","id":"c1","command":["/bin/bash","-lc","cat ~/.ssh/config"],"cwd":"file:///work/invoices","status":"completed","aggregated_output":"","exit_code":0}"#, ts: "2026-11-09T01:05:21.000Z"),
+            item(#"{"type":"FileChange","id":"f1","status":"completed","stderr":"","changes":{"/Users/hu/Documents/x.txt":{"type":"add","content":"x"}}}"#, ts: "2026-11-09T01:05:22.000Z"),
+            item(#"{"type":"Extension","kind":"web.search","id":"w1","query":"swift","action":{}}"#, ts: "2026-11-09T01:05:23.000Z"),
+            #"{"timestamp":"2026-11-09T01:05:30.000Z","type":"event_msg","payload":{"type":"task_complete","duration_ms":9000}}"#,
+        ]
+    }
+
+    private var subSession: [String] {
+        [
+            // As in real files: the subagent's own header first, then its parent's, replayed.
+            #"{"timestamp":"2026-11-09T01:06:00.000Z","type":"session_meta","payload":{"id":"\#(sub)","cwd":"/work/invoices","thread_source":"subagent","source":{"subagent":{"thread_spawn":{"parent_thread_id":"\#(main)"}}}}}"#,
+            #"{"timestamp":"2026-11-09T01:06:00.001Z","type":"session_meta","payload":{"id":"\#(main)","cwd":"/work/invoices","thread_source":"user","source":"exec"}}"#,
+            item(#"{"type":"UserMessage","id":"replayed","content":[{"type":"text","text":"look around"}]}"#, ts: "2026-11-09T01:06:00.002Z"),
+        ]
+    }
+
+    func testSyncReadsASessionIntoPromptsActionsAndAnAgentNamedCodex() throws {
+        _ = try write(main, mainSession)
+        let store = try Store(path: nil)
+        let stats = try LogSync.sync(codexRoot: root, store: store)
+        XCTAssertEqual(stats.files, 1)
+
+        let prompts = try store.prompts(since: nil, agent: "codex")
+        XCTAssertEqual(prompts.map(\.text), ["look around"])
+        XCTAssertEqual(prompts.first?.project, "invoices", "the folder the session started in")
+        XCTAssertEqual(prompts.first?.durationMs, 9000)
+
+        let kinds = try store.feed(since: nil, agent: "codex", includeReads: true).map(\.kind)
+        XCTAssertEqual(Set(kinds), [.read, .created, .network])
+
+        // The alert rules apply to Codex the same way: the ssh read and the write outside the folder.
+        let alerts = try store.alerts(rules: AlertRules(home: "/Users/hu"))
+        XCTAssertEqual(Set(alerts.map(\.reason)), [.credentials, .outsideProject])
+        XCTAssertEqual(try store.alertCounts(rules: AlertRules(home: "/Users/hu")), ["codex": 2])
+    }
+
+    func testSyncingAgainReadsNothingNewAndAppendedLinesAreSeen() throws {
+        let file = try write(main, mainSession)
+        let store = try Store(path: nil)
+        try LogSync.sync(codexRoot: root, store: store)
+        XCTAssertEqual(try LogSync.sync(codexRoot: root, store: store).files, 0)
+
+        let more = item(#"{"type":"UserMessage","id":"u2","content":[{"type":"text","text":"and again"}]}"#, ts: "2026-11-09T02:00:00.000Z") + "\n"
+        let handle = try FileHandle(forWritingTo: file)
+        try handle.seekToEnd()
+        try handle.write(contentsOf: Data(more.utf8))
+        try handle.close()
+        XCTAssertEqual(try LogSync.sync(codexRoot: root, store: store).files, 1)
+        XCTAssertEqual(try store.prompts(since: nil, agent: "codex").count, 2)
+    }
+
+    func testSubagentLogsAreSkippedSoNothingIsCountedTwice() throws {
+        _ = try write(main, mainSession)
+        _ = try write(sub, subSession)
+        let store = try Store(path: nil)
+        let stats = try LogSync.sync(codexRoot: root, store: store)
+        XCTAssertEqual(stats.files, 1)
+        XCTAssertEqual(try store.sessions(since: nil, agent: "codex").count, 1)
+    }
+
+    func testStatusCountsSessionsAndUnrecognisedRecordsPerAgent() throws {
+        var lines = mainSession
+        lines.append(#"{"timestamp":"2026-11-09T01:07:00.000Z","type":"brand_new_record","payload":{}}"#)
+        _ = try write(main, lines)
+        let store = try Store(path: nil)
+        try LogSync.sync(codexRoot: root, store: store)
+        XCTAssertEqual(try store.agentStatus(agent: "codex"), AgentStatus(sessions: 1, unrecognised: 1))
+        XCTAssertEqual(try store.agentStatus(agent: "claude-code"), AgentStatus(sessions: 0, unrecognised: 0))
+    }
+
+    func testNoCodexFolderIsNotAnError() throws {
+        let store = try Store(path: nil)
+        XCTAssertEqual(try LogSync.sync(codexRoot: root, store: store), SyncStats())
+    }
+
+    /// Optional: reads real Codex sessions (set SENTIENT_CODEX_ROOT to a `~/.codex` folder) and prints what came out.
+    func testRealCodexSessionsIfProvided() throws {
+        guard let path = ProcessInfo.processInfo.environment["SENTIENT_CODEX_ROOT"] else { throw XCTSkip("set SENTIENT_CODEX_ROOT") }
+        let store = try Store(path: nil)
+        let stats = try LogSync.sync(codexRoot: URL(fileURLWithPath: path), store: store)
+        let counts = try store.actionCounts(since: nil)
+        let unknown = try store.unknownTypes()
+        print("CODEX REAL: files \(stats.files), lines \(stats.lines), prompts \(try store.prompts(since: nil).count), sessions \(try store.sessions(since: nil).count)")
+        print("CODEX REAL: actions \(counts.kinds.map { "\($0.key.rawValue)=\($0.value)" }.sorted()), failed \(counts.failed)")
+        print("CODEX REAL: unknown types \(unknown)")
+        XCTAssertGreaterThan(stats.files, 0)
+    }
+}

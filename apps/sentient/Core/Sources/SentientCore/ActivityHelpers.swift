@@ -49,6 +49,16 @@ public enum AgentInfo {
 
     /// Command-line agents get a terminal glyph; desktop agents show their app's own icon (looked up by the app).
     public static func isCommandLine(_ id: String) -> Bool { id == "claude-code" || id == "codex" }
+
+    /// The agent's mark: one of Apple's own SF Symbols, so no vendor's logo is bundled or fetched.
+    public static func symbol(_ id: String) -> String {
+        switch id {
+        case "claude-code": return "terminal"
+        case "codex": return "chevron.left.forwardslash.chevron.right"
+        case "claude-desktop": return "bubble.left.and.bubble.right"
+        default: return "app"
+        }
+    }
 }
 
 extension ActionKind {

@@ -29,6 +29,8 @@ public enum LogEvent: Equatable {
     case toolResult(ToolResult, meta: RecordMeta)
     /// The agent finished a turn; how long it took.
     case turnEnd(durationMs: Int, meta: RecordMeta)
+    /// A session began (Codex says so once, at the top of its log): its id and the folder it was started in.
+    case sessionStart(meta: RecordMeta)
     /// A record type we know carries nothing we show (bookkeeping).
     case ignored(type: String)
     /// A record type we have not seen before. Counted and shown, never dropped.

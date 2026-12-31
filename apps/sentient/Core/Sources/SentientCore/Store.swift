@@ -1,6 +1,13 @@
 import Foundation
 import GRDB
 
+/// How reading one agent's logs went, in two numbers.
+public struct AgentStatus: Equatable {
+    public var sessions: Int
+    public var unrecognised: Int
+    public init(sessions: Int, unrecognised: Int) { self.sessions = sessions; self.unrecognised = unrecognised }
+}
+
 /// The app's database: the original log lines we kept, and the sessions, prompts and actions built from them.
 /// Every record carries a user id and a machine id (random, made on first open, kept in `meta`) so a later
 /// push to a central place needs no migration.
@@ -72,6 +79,10 @@ public final class Store {
         m.registerMigration("v3-alert-acks") { db in
             try db.execute(sql: "CREATE TABLE alert_acks(key TEXT PRIMARY KEY, acked_at REAL NOT NULL)")
         }
+        // Which agent's log an unrecognised record type came from, so Settings can say it per agent.
+        m.registerMigration("v4-unknown-agent") { db in
+            try db.execute(sql: "ALTER TABLE unknown_types ADD COLUMN agent TEXT NOT NULL DEFAULT 'claude-code'")
+        }
         return m
     }
 
@@ -95,6 +106,7 @@ public final class Store {
     /// Stores a batch of whole lines read from `file` and moves the file's position to `newOffset`, in one transaction.
     public func ingest(file: String, agent: String = "claude-code", lines: [LogLine], newOffset: Int, now: Date = Date()) throws {
         var mapper = try mapper(for: file)
+        let sessionId = CodexParser.sessionId(fromFile: file)
         try db.write { db in
             let uid = userId, mid = machineId
             var lastPrompt: [String: Int64] = [:]
@@ -122,7 +134,9 @@ public final class Store {
             }
 
             for line in lines {
-                let events = ClaudeCodeParser.parse(line: line.data)
+                let events = agent == CodexParser.agentName
+                    ? CodexParser.parse(line: line.data, sessionId: sessionId)
+                    : ClaudeCodeParser.parse(line: line.data)
                 // Keep the original line when it carries something we show, or is a type we have not seen.
                 let keep = events.contains { e in
                     switch e {
@@ -153,6 +167,9 @@ public final class Store {
                         lastPrompt[session] = id
                         try db.execute(sql: "INSERT INTO search(content, ref) VALUES (?, ?)", arguments: [text, "p:\(id)"])
 
+                    case let .sessionStart(meta):
+                        try touchSession(meta)
+
                     case let .turnEnd(ms, meta):
                         try touchSession(meta)
                         if let id = try promptId(meta.sessionId) {
@@ -171,9 +188,9 @@ public final class Store {
 
                     case let .unknown(type):
                         try db.execute(sql: """
-                            INSERT INTO unknown_types(type, count) VALUES (?, 1)
+                            INSERT INTO unknown_types(type, count, agent) VALUES (?, 1, ?)
                             ON CONFLICT(type) DO UPDATE SET count = count + 1
-                            """, arguments: [type])
+                            """, arguments: [type, agent])
 
                     case .ignored, .malformed:
                         break
@@ -217,11 +234,22 @@ public final class Store {
     }
 
     /// Unknown record types seen so far and how many times: a new agent version that adds record types shows up here.
-    public func unknownTypes() throws -> [String: Int] {
+    public func unknownTypes(agent: String? = nil) throws -> [String: Int] {
         try db.read { db in
             var out: [String: Int] = [:]
-            for row in try Row.fetchAll(db, sql: "SELECT type, count FROM unknown_types") { out[row["type"]] = row["count"] }
+            let rows = agent == nil
+                ? try Row.fetchAll(db, sql: "SELECT type, count FROM unknown_types")
+                : try Row.fetchAll(db, sql: "SELECT type, count FROM unknown_types WHERE agent = ?", arguments: [agent])
+            for row in rows { out[row["type"]] = row["count"] }
             return out
         }
+    }
+
+    /// What Settings shows for one agent: how many sessions were read, and how many records were not recognised.
+    public func agentStatus(agent: String) throws -> AgentStatus {
+        let sessions = try db.read { db in
+            try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM sessions WHERE agent = ?", arguments: [agent]) ?? 0
+        }
+        return AgentStatus(sessions: sessions, unrecognised: try unknownTypes(agent: agent).values.reduce(0, +))
     }
 }

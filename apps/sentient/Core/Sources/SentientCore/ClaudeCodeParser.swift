@@ -101,7 +101,7 @@ public enum ClaudeCodeParser {
     }
 
     // Timestamps look like 2026-12-08T13:21:47.051Z, sometimes without the fraction.
-    private static func parseDate(_ s: String) -> Date? {
+    static func parseDate(_ s: String) -> Date? {
         let withFraction = ISO8601DateFormatter()
         withFraction.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         if let d = withFraction.date(from: s) { return d }
