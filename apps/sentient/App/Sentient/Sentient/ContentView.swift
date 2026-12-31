@@ -29,7 +29,10 @@ struct ContentView: View {
                         ForEach(model.agents, id: \.self) { agent in
                             AgentHeader(agent: agent)
                             if model.agents.count == 1 || model.expanded.contains(agent) {
-                                ForEach([SidebarSection.activity, .prompts, .sessions, .connectors]) { s in
+                                // Identify each row by agent and screen: "Activity" alone is the same for every agent,
+                                // which made the list highlight and select the wrong agent's row.
+                                ForEach([SidebarSection.activity, .prompts, .sessions, .connectors].map { SidebarItem.page(agent: agent, section: $0) }, id: \.self) { item in
+                                    let s: SidebarSection = { if case .page(_, let sec) = item { return sec } else { return .activity } }()
                                     HStack {
                                         Label(s.rawValue, systemImage: s.icon)
                                         Spacer(minLength: 4)
@@ -39,7 +42,7 @@ struct ContentView: View {
                                         }
                                     }
                                     .padding(.leading, 30)
-                                    .tag(SidebarItem.page(agent: agent, section: s))
+                                    .tag(item)
                                 }
                             }
                         }
