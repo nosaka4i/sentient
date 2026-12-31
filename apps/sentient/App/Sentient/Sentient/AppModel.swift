@@ -241,6 +241,7 @@ final class AppModel: ObservableObject {
         syncing = true
         let claudeRoot = roots[.claudeCode]
         let codexRoot = roots[.codex]
+        let connected = AgentFolder.allCases.filter { allowed.contains($0) }.map(\.rawValue)
         let now = Date()
         let since = period.start(now: now, lastLooked: lastLooked)
         let agent = agentFilter
@@ -258,7 +259,10 @@ final class AppModel: ObservableObject {
             let feed = (try? store.feed(since: since, agent: agent)) ?? []
             let prompts = (try? store.prompts(since: since, agent: agent, sessionId: sessionId)) ?? []
             let sessions = (try? store.sessions(since: since, agent: agent)) ?? []
-            let agents = (try? store.agents()) ?? []
+            // Every connected agent is listed, even before anything of it has been read, so connecting one shows up.
+            var ids = (try? store.agents()) ?? []
+            for id in connected where !ids.contains(id) { ids.append(id) }
+            let agents = ids
             let tileCounts = (try? store.actionCounts(since: since, agent: agent)) ?? ActionCounts()
             let rules = AlertRules()
             let allAlerts = (try? store.alerts(rules: rules)) ?? []

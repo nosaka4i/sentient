@@ -161,10 +161,6 @@ struct AgentsPage: View {
                         Spacer(minLength: 8)
                         if model.allowed.contains(agent) {
                             OutlineButton(title: "Change…") { model.grantFolder(agent) }
-                            // The sidebar lists an agent once something of its has been read; Open goes straight to it.
-                            if model.agents.contains(agent.rawValue) {
-                                ConnectButton(title: "Open") { model.open(agent: agent.rawValue) }
-                            }
                         } else {
                             ConnectButton { model.grantFolder(agent) }
                         }
@@ -185,7 +181,7 @@ struct AgentsPage: View {
                     }
                 }
 
-                Text("Connect opens a window already pointed at the agent's folder. Press Allow once. Then you can connect another, or open the agent from the sidebar.")
+                Text("Connect opens a window already pointed at the agent's folder. Press Allow once. Connected agents appear in the sidebar.")
                     .font(.caption).foregroundStyle(.secondary).padding(.top, 10)
                 if let e = model.lastError { Text(e).foregroundStyle(.red).font(.caption) }
             }
