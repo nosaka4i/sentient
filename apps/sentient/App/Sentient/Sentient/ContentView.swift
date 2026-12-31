@@ -661,21 +661,18 @@ struct PromptRowView: View {
     let card: PromptCard
     let selected: Bool
 
-    private var subtitle: String {
-        [card.project, card.durationMs.map(Activity.duration(ms:))].compactMap { $0 }.joined(separator: " · ")
-    }
-
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
             VStack(alignment: .leading, spacing: 3) {
-                Text(card.text).fontWeight(.semibold).lineLimit(2)
-                if let l = subline(subtitle.isEmpty ? nil : subtitle, card.timestamp) { l }
+                Text(card.text).font(.system(size: 14)).foregroundStyle(Color.primary.opacity(0.85)).lineLimit(2)
+                if let l = subline(nil, card.timestamp) { l }
                 ActionPills(chips: card.chips, failed: card.failedCount).padding(.top, 3)
             }
             Spacer(minLength: 8)
         }
-        .padding(.vertical, 10).padding(.horizontal, 8)
-        .background(selected ? Theme.accent.opacity(0.12) : .clear, in: RoundedRectangle(cornerRadius: 10))
+        .padding(.vertical, 11).padding(.horizontal, 8)
+        .background(selected ? Theme.accent.opacity(0.10) : .clear, in: RoundedRectangle(cornerRadius: 10))
+        .overlay(alignment: .bottom) { if !selected { Divider() } }
         .contentShape(Rectangle())
     }
 }
@@ -700,6 +697,7 @@ struct PromptPanel: View {
                     .padding(10).frame(maxWidth: .infinity, alignment: .leading)
                     .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 8))
                 HStack(spacing: 6) {
+                    if let p = card.project { Text("\(p) ·") }
                     if let ts = card.timestamp { Text(stampString(ts)) }
                     if let ms = card.durationMs { Text("· \(Activity.duration(ms: ms))") }
                 }
