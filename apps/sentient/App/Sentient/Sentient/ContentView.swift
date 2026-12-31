@@ -30,9 +30,14 @@ struct ContentView: View {
                             AgentHeader(agent: agent)
                             if model.agents.count == 1 || model.expanded.contains(agent) {
                                 ForEach([SidebarSection.activity, .prompts, .sessions, .connectors]) { s in
-                                    Label(s.rawValue, systemImage: s.icon)
-                                        .padding(.leading, 30)
-                                        .tag(SidebarItem.page(agent: agent, section: s))
+                                    HStack {
+                                        Label(s.rawValue, systemImage: s.icon)
+                                        Spacer(minLength: 4)
+                                        // Unfolded, the alert count sits on Activity, where the alerts are.
+                                        if s == .activity, let n = model.alertCounts[agent], n > 0 { CountBadge(count: n) }
+                                    }
+                                    .padding(.leading, 30)
+                                    .tag(SidebarItem.page(agent: agent, section: s))
                                 }
                             }
                         }
@@ -81,9 +86,22 @@ struct AgentHeader: View {
             AgentIcon(agent: agent, size: 22)
             Text(AgentInfo.name(agent)).fontWeight(.semibold).lineLimit(1)
             Spacer(minLength: 0)
+            // Folded, the alert count sits on the agent's own row so it can't be missed.
+            if !(single || model.expanded.contains(agent)), let n = model.alertCounts[agent], n > 0 { CountBadge(count: n) }
         }
         .contentShape(Rectangle())
         .onTapGesture { model.open(agent: agent) }
+    }
+}
+
+/// The small count on an agent or on its Activity item: how many alerts are waiting.
+struct CountBadge: View {
+    let count: Int
+
+    var body: some View {
+        Text("\(count)").font(.caption2.weight(.bold)).monospacedDigit().foregroundStyle(.white)
+            .padding(.horizontal, 6).padding(.vertical, 1)
+            .background(Color.red, in: Capsule())
     }
 }
 
@@ -286,6 +304,7 @@ struct ActivityView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 10) {
                     if let e = model.lastError { Text(e).font(.caption).foregroundStyle(.red) }
+                    if !model.alerts.isEmpty { AlertsSection(); Divider().padding(.vertical, 4) }
                     HeaderView(count: model.feed.count, showBars: true)
                     if model.feed.isEmpty {
                         Text("Nothing happened in this period.")
@@ -295,7 +314,10 @@ struct ActivityView: View {
                 }
                 .padding(.horizontal, 24).padding(.vertical, 20)
             }
-            if let row = model.selected {
+            if let alert = model.selectedAlert {
+                Divider()
+                AlertPanel(alert: alert).frame(width: 290)
+            } else if let row = model.selected {
                 Divider()
                 DetailPanel(row: row).frame(width: 280)
             }
@@ -307,8 +329,108 @@ struct ActivityView: View {
         LazyVStack(spacing: 2) {
             ForEach(rows) { row in
                 FeedRowView(row: row, selected: model.selected?.id == row.id)
-                    .onTapGesture { model.selected = row }
+                    .onTapGesture { model.selectedAlert = nil; model.selected = row }
             }
+        }
+    }
+}
+
+/// "Needs attention": what the agent did that the user should look at, above the feed.
+struct AlertsSection: View {
+    @EnvironmentObject var model: AppModel
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                Text("NEEDS ATTENTION").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                CountBadge(count: model.alerts.count)
+            }
+            ForEach(model.alerts) { a in
+                AlertRowView(alert: a, selected: model.selectedAlert?.id == a.id)
+                    .onTapGesture { model.selected = nil; model.selectedAlert = a }
+            }
+        }
+    }
+}
+
+/// One alert in the list: a title, the time, and a chevron. The details and Acknowledge are in the side panel.
+struct AlertRowView: View {
+    let alert: AlertRow
+    let selected: Bool
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "exclamationmark.triangle").font(.system(size: 15))
+                .foregroundStyle(Color.accentColor)
+                .frame(width: 30, height: 30)
+                .background(Circle().strokeBorder(Color.accentColor, lineWidth: 1.5))
+            VStack(alignment: .leading, spacing: 1) {
+                Text(AlertText.title(alert)).fontWeight(.semibold).lineLimit(1)
+                if let ts = alert.action.timestamp {
+                    Text(stampString(ts)).font(.system(size: 11)).foregroundColor(Color.secondary.opacity(0.65))
+                }
+            }
+            Spacer(minLength: 8)
+            Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary)
+        }
+        .padding(.vertical, 10).padding(.horizontal, 12)
+        .background(selected ? Color.accentColor.opacity(0.12) : Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
+        .overlay(alignment: .leading) {
+            RoundedRectangle(cornerRadius: 2).fill(Color.accentColor).frame(width: 3).padding(.vertical, 6)
+        }
+        .contentShape(Rectangle())
+    }
+}
+
+/// The side panel for an alert: what the place is, what the user asked, the file, and Acknowledge.
+struct AlertPanel: View {
+    @EnvironmentObject var model: AppModel
+    let alert: AlertRow
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                HStack {
+                    Image(systemName: "exclamationmark.triangle").font(.system(size: 18))
+                        .foregroundStyle(Color.accentColor)
+                        .frame(width: 40, height: 40)
+                        .background(Circle().strokeBorder(Color.accentColor, lineWidth: 1.5))
+                    Text(AlertText.title(alert)).font(.headline).lineLimit(3)
+                    Spacer()
+                    Button { model.selectedAlert = nil } label: { Image(systemName: "xmark") }.buttonStyle(.plain)
+                }
+                if let ts = alert.action.timestamp {
+                    Text(stampString(ts)).font(.system(size: 11)).foregroundColor(Color.secondary.opacity(0.65))
+                }
+
+                section("WHAT THIS IS") { Text(AlertText.about(alert)).font(.callout) }
+
+                if let ask = alert.action.promptText {
+                    section("YOUR REQUEST") {
+                        Text("“\(ask)”").font(.callout).lineLimit(8)
+                            .padding(10).frame(maxWidth: .infinity, alignment: .leading)
+                            .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 8))
+                    }
+                }
+
+                section("FILE") {
+                    Text(alert.path).font(.system(size: 11.5, design: .monospaced)).textSelection(.enabled)
+                    if alert.count > 1 {
+                        Text("Happened \(alert.count) times in this session.").font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+
+                Button("Acknowledge") { model.acknowledge(alert) }
+                    .buttonStyle(.borderedProminent).padding(.top, 6)
+            }
+            .padding(20)
+        }
+    }
+
+    private func section<C: View>(_ title: String, @ViewBuilder _ content: () -> C) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+            content()
         }
     }
 }

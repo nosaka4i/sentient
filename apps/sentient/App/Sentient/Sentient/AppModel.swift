@@ -18,6 +18,11 @@ final class AppModel: ObservableObject {
     @Published var sessions: [SessionRow] = []
     @Published var agents: [String] = []
     @Published var bars: [Int] = []
+    /// What needs the user's attention for the open agent, and how many per agent (for the sidebar badges).
+    @Published var alerts: [AlertRow] = []
+    @Published var alertCounts: [String: Int] = [:]
+    /// The alert open in the side panel.
+    @Published var selectedAlert: AlertRow?
     @Published var lastError: String?
     @Published var syncing = false
 
@@ -63,6 +68,7 @@ final class AppModel: ObservableObject {
         guard case .page(let agent, let s) = selection else { return }
         if agentFilter != agent {
             selected = nil
+            selectedAlert = nil
             selectedPrompt = nil
             sessionFilter = nil
             agentFilter = agent
@@ -194,6 +200,16 @@ final class AppModel: ObservableObject {
         }
     }
 
+    /// The user has seen this alert and it is fine. It leaves the list and the badge count drops.
+    func acknowledge(_ alert: AlertRow) {
+        guard let store else { return }
+        try? store.acknowledge(alert.id)
+        if selectedAlert?.id == alert.id { selectedAlert = nil }
+        alerts.removeAll { $0.id == alert.id }
+        alertCounts[alert.action.agent] = max(0, (alertCounts[alert.action.agent] ?? 1) - 1)
+        refresh()
+    }
+
     private func loadPromptActions() {
         guard let store, let id = selectedPrompt?.id else { promptActions = []; return }
         promptActions = (try? store.actions(forPrompt: id)) ?? []
@@ -218,6 +234,11 @@ final class AppModel: ObservableObject {
             let prompts = (try? store.prompts(since: since, agent: agent, sessionId: sessionId)) ?? []
             let sessions = (try? store.sessions(since: since, agent: agent)) ?? []
             let agents = (try? store.agents()) ?? []
+            let rules = AlertRules()
+            let allAlerts = (try? store.alerts(rules: rules)) ?? []
+            var counts: [String: Int] = [:]
+            for a in allAlerts { counts[a.action.agent, default: 0] += 1 }
+            let alerts = allAlerts.filter { $0.action.agent == agent }
             let dates = feed.compactMap(\.timestamp)
             let from = since ?? dates.min() ?? now
             let bars = Activity.buckets(dates, from: from, to: now, count: 10)
@@ -227,6 +248,8 @@ final class AppModel: ObservableObject {
                 self.prompts = prompts
                 self.sessions = sessions
                 self.agents = agents
+                self.alerts = alerts
+                self.alertCounts = counts
                 self.bars = bars
                 if let failure { self.lastError = failure }
                 self.syncing = false
