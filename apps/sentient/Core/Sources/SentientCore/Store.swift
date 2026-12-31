@@ -68,6 +68,10 @@ public final class Store {
         m.registerMigration("v2-action-error") { db in
             try db.execute(sql: "ALTER TABLE actions ADD COLUMN error TEXT")
         }
+        // Alerts the user has acknowledged. The key is session + reason + path, so repeats of the same thing clear together.
+        m.registerMigration("v3-alert-acks") { db in
+            try db.execute(sql: "CREATE TABLE alert_acks(key TEXT PRIMARY KEY, acked_at REAL NOT NULL)")
+        }
         return m
     }
 

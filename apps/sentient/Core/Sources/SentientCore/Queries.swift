@@ -54,7 +54,7 @@ public struct FeedRow: Equatable, Identifiable {
 }
 
 extension Store {
-    private static let feedSelect = """
+    static let feedSelect = """
         SELECT a.id, a.kind, a.subject, a.connector, a.detail, a.failed, a.ts, a.session_id, a.prompt_id, a.error,
                s.agent, s.project, p.text AS prompt_text
         FROM actions a
@@ -62,7 +62,7 @@ extension Store {
         LEFT JOIN prompts p ON p.id = a.prompt_id
         """
 
-    private static func feedRow(_ r: Row) -> FeedRow? {
+    static func feedRow(_ r: Row) -> FeedRow? {
         guard let kind = ActionKind(rawValue: r["kind"]) else { return nil }
         return FeedRow(id: r["id"], kind: kind, subject: r["subject"], connector: r["connector"], detail: r["detail"],
                        failed: (r["failed"] as Int) != 0,

@@ -24,7 +24,7 @@ final class FeedTextTests: XCTestCase {
     func testAFailedActionShowsTheAttemptWithTheWarningIcon() {
         let t = row(.removed, subject: "/a/Downloads/notes.tmp", failed: true).text
         XCTAssertEqual(t.verb, "Remove")
-        XCTAssertEqual(t.symbol, "exclamationmark.triangle")
+        XCTAssertEqual(t.symbol, "trash", "a failed row keeps its normal icon; the view adds the failed tag")
         XCTAssertEqual(t.detail, "notes.tmp")
         XCTAssertEqual(row(.created, subject: "/a/b", failed: true).text.verb, "Create")
         XCTAssertEqual(row(.network, subject: "https://x.com", failed: true).text.verb, "Visit")

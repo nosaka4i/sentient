@@ -217,19 +217,31 @@ struct KindIcon: View {
     }
 }
 
-/// Date on top, time below, the same on every row.
-struct DateTimeColumn: View {
-    let date: Date?
-
+/// A failed action is marked the way sentient pro marks it: the row's normal icon, this small tag, a thin grey bar.
+struct FailedTag: View {
     var body: some View {
-        if let ts = date {
-            VStack(alignment: .trailing, spacing: 0) {
-                Text(ts, format: .dateTime.month(.abbreviated).day())
-                Text(ts, format: .dateTime.hour().minute()).foregroundStyle(.secondary)
-            }
-            .font(.caption)
-            .frame(width: 90, alignment: .trailing)
-        }
+        Text("failed").font(.system(size: 11))
+            .padding(.horizontal, 8).padding(.vertical, 2)
+            .background(.quaternary.opacity(0.6), in: RoundedRectangle(cornerRadius: 5))
+    }
+}
+
+/// "Dec 24, 4:13 PM": the one way a time is written everywhere.
+func stampString(_ ts: Date) -> String {
+    "\(ts.formatted(.dateTime.month(.abbreviated).day())), \(ts.formatted(.dateTime.hour().minute()))"
+}
+
+/// A row's grey subheader with the time at its end, smaller and fainter than the rest
+/// ("Invoices · Dec 24, 4:13 PM"), so the eye goes to the title first.
+func subline(_ text: String?, _ ts: Date?) -> Text? {
+    let stamp = Text(ts.map { stampString($0) } ?? "").font(.system(size: 11)).foregroundColor(Color.secondary.opacity(0.65))
+    switch (text, ts) {
+    case let (t?, _?):
+        return Text(t).font(.caption).foregroundColor(.secondary)
+            + Text(" · ").font(.system(size: 11)).foregroundColor(Color.secondary.opacity(0.65)) + stamp
+    case let (t?, nil): return Text(t).font(.caption).foregroundColor(.secondary)
+    case (nil, _?): return stamp
+    default: return nil
     }
 }
 
@@ -245,7 +257,11 @@ struct ActionPills: View {
             ForEach(Self.order.filter { (chips[$0] ?? 0) > 0 }, id: \.self) { k in
                 pill(symbol: k.symbol, count: chips[k] ?? 0, color: kindColor(k))
             }
-            if failed > 0 { pill(symbol: "exclamationmark.triangle", count: failed, color: .secondary) }
+            if failed > 0 {
+                Text("\(failed) failed").font(.caption).foregroundStyle(.secondary)
+                    .padding(.horizontal, 8).padding(.vertical, 2)
+                    .background(.quaternary.opacity(0.6), in: Capsule())
+            }
         }
     }
 
@@ -308,13 +324,15 @@ struct FeedRowView: View {
             VStack(alignment: .leading, spacing: 1) {
                 (Text(t.verb).fontWeight(.semibold) + Text(t.detail.map { " · \($0)" } ?? "").fontWeight(.regular))
                     .lineLimit(1)
-                if let s = t.subtitle { Text(s).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
+                if let l = subline(t.subtitle, row.timestamp) { l.lineLimit(1) }
             }
             Spacer(minLength: 8)
-            DateTimeColumn(date: row.timestamp)
+            if row.failed { FailedTag() }
         }
-        .opacity(row.failed ? 0.6 : 1)
         .padding(.vertical, 8).padding(.horizontal, 8)
+        .overlay(alignment: .leading) {
+            if row.failed { RoundedRectangle(cornerRadius: 2).fill(Color.secondary.opacity(0.6)).frame(width: 3).padding(.vertical, 6) }
+        }
         .background(selected ? Color.accentColor.opacity(0.12) : .clear, in: RoundedRectangle(cornerRadius: 10))
         .contentShape(Rectangle())
     }
@@ -339,8 +357,7 @@ struct DetailPanel: View {
                     Button { model.selected = nil } label: { Image(systemName: "xmark") }.buttonStyle(.plain)
                 }
                 if let ts = row.timestamp {
-                    Text("\(ts.formatted(.dateTime.month(.abbreviated).day())) · \(ts.formatted(.dateTime.hour().minute()))")
-                        .font(.caption).foregroundStyle(.secondary)
+                    Text(stampString(ts)).font(.system(size: 11)).foregroundColor(Color.secondary.opacity(0.65))
                 }
 
                 if row.failed {
@@ -432,11 +449,10 @@ struct PromptRowView: View {
         HStack(alignment: .top, spacing: 12) {
             VStack(alignment: .leading, spacing: 3) {
                 Text(card.text).fontWeight(.semibold).lineLimit(2)
-                if !subtitle.isEmpty { Text(subtitle).font(.caption).foregroundStyle(.secondary) }
+                if let l = subline(subtitle.isEmpty ? nil : subtitle, card.timestamp) { l }
                 ActionPills(chips: card.chips, failed: card.failedCount).padding(.top, 3)
             }
             Spacer(minLength: 8)
-            DateTimeColumn(date: card.timestamp)
         }
         .padding(.vertical, 10).padding(.horizontal, 8)
         .background(selected ? Color.accentColor.opacity(0.12) : .clear, in: RoundedRectangle(cornerRadius: 10))
@@ -464,12 +480,10 @@ struct PromptPanel: View {
                     .padding(10).frame(maxWidth: .infinity, alignment: .leading)
                     .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 8))
                 HStack(spacing: 6) {
-                    if let ts = card.timestamp {
-                        Text("\(ts.formatted(.dateTime.month(.abbreviated).day())) · \(ts.formatted(.dateTime.hour().minute()))")
-                    }
+                    if let ts = card.timestamp { Text(stampString(ts)) }
                     if let ms = card.durationMs { Text("· \(Activity.duration(ms: ms))") }
                 }
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.system(size: 11)).foregroundColor(Color.secondary.opacity(0.65))
 
                 Text("WHAT IT DID").font(.caption.weight(.semibold)).foregroundStyle(.secondary).padding(.top, 6)
                 if shown.isEmpty { Text("No action taken").font(.callout).foregroundStyle(.secondary) }
@@ -480,10 +494,10 @@ struct PromptPanel: View {
                             Text(a.text.detail ?? a.text.verb).font(.callout).lineLimit(1)
                             Spacer(minLength: 4)
                             if let ts = a.timestamp {
-                                Text(ts, format: .dateTime.hour().minute()).font(.caption).foregroundStyle(.secondary)
+                                Text(ts, format: .dateTime.hour().minute()).font(.system(size: 11)).foregroundColor(Color.secondary.opacity(0.65))
                             }
+                            if a.failed { FailedTag() }
                         }
-                        .opacity(a.failed ? 0.6 : 1)
                         .contentShape(Rectangle())
                         .onTapGesture { model.show(.activity); model.selected = a }
                     }
@@ -537,21 +551,10 @@ struct SessionRowView: View {
         HStack(alignment: .top, spacing: 12) {
             VStack(alignment: .leading, spacing: 3) {
                 Text(session.project ?? "Unknown project").fontWeight(.semibold).lineLimit(1)
-                Text(subtitle).font(.caption).foregroundStyle(.secondary)
+                if let l = subline(subtitle, session.startedAt) { l }
                 ActionPills(chips: session.chips, failed: session.failedCount).padding(.top, 3)
             }
             Spacer(minLength: 8)
-            if let a = session.startedAt {
-                VStack(alignment: .trailing, spacing: 0) {
-                    Text(a, format: .dateTime.month(.abbreviated).day())
-                    if let b = session.endedAt {
-                        Text("\(a.formatted(.dateTime.hour().minute()))–\(b.formatted(.dateTime.hour().minute()))").foregroundStyle(.secondary)
-                    } else {
-                        Text(a, format: .dateTime.hour().minute()).foregroundStyle(.secondary)
-                    }
-                }
-                .font(.caption)
-            }
         }
         .padding(.vertical, 10).padding(.horizontal, 8)
         .contentShape(Rectangle())
