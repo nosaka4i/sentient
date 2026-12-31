@@ -34,7 +34,9 @@ struct ContentView: View {
                                         Label(s.rawValue, systemImage: s.icon)
                                         Spacer(minLength: 4)
                                         // Unfolded, the alert count sits on Activity, where the alerts are.
-                                        if s == .activity, let n = model.alertCounts[agent], n > 0 { CountBadge(count: n) }
+                                        if s == .activity, let n = model.alertCounts[agent], n > 0 {
+                                            CountBadge(count: n, onSelection: model.selection == .page(agent: agent, section: s))
+                                        }
                                     }
                                     .padding(.leading, 30)
                                     .tag(SidebarItem.page(agent: agent, section: s))
@@ -63,6 +65,7 @@ struct ContentView: View {
             }
             .navigationTitle("Sentient")
             .navigationSubtitle("Agent activity · v\(model.version)")
+            .tint(Theme.accent)
         } else {
             FirstRunView()
         }
@@ -97,11 +100,16 @@ struct AgentHeader: View {
 /// The small count on an agent or on its Activity item: how many alerts are waiting.
 struct CountBadge: View {
     let count: Int
+    /// On the selected sidebar row (drawn in the accent colour) the badge flips to dark so it stays visible.
+    var onSelection = false
+
+    private static let dark = Color(red: 0.024, green: 0.133, blue: 0.165)   // pro's text-on-cyan, #06222a
 
     var body: some View {
-        Text("\(count)").font(.caption2.weight(.bold)).monospacedDigit().foregroundStyle(.white)
+        Text("\(count)").font(.caption2.weight(.bold)).monospacedDigit()
+            .foregroundStyle(onSelection ? Theme.accent : Self.dark)
             .padding(.horizontal, 6).padding(.vertical, 1)
-            .background(Color.red, in: Capsule())
+            .background(onSelection ? Self.dark : Theme.accent, in: Capsule())
     }
 }
 
@@ -176,6 +184,44 @@ struct HeaderView: View {
     }
 }
 
+/// Six counts of what happened in the period, as one block with hairline dividers, like sentient pro.
+struct TilesView: View {
+    @EnvironmentObject var model: AppModel
+
+    var body: some View {
+        let feed = model.feed
+        let n: ([ActionKind]) -> Int = { kinds in feed.filter { kinds.contains($0.kind) }.count }
+        let items: [(String, Int, Bool)] = [
+            ("Actions", feed.count, false),
+            ("Failed", feed.filter { $0.failed }.count, false),
+            ("Files changed", n([.created, .updated, .moved]), false),
+            ("Removed", n([.removed]), true),
+            ("Sites visited", n([.network]), false),
+            ("Commands run", n([.ranCommand]), false),
+        ]
+        VStack(spacing: 1) {
+            ForEach(0..<2, id: \.self) { r in
+                HStack(spacing: 1) {
+                    ForEach(0..<3, id: \.self) { c in
+                        let t = items[r * 3 + c]
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(t.0).font(.system(size: 12, design: .monospaced)).foregroundStyle(.secondary).lineLimit(1)
+                            Text("\(t.1)").font(.system(size: 26, weight: .semibold)).monospacedDigit()
+                                .foregroundStyle(t.2 && t.1 > 0 ? Theme.accent : Color.primary)
+                        }
+                        .padding(.horizontal, 14).padding(.vertical, 12)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(Color(nsColor: .controlBackgroundColor))
+                    }
+                }
+            }
+        }
+        .background(Color.primary.opacity(0.12))
+        .clipShape(RoundedRectangle(cornerRadius: 8))
+        .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.primary.opacity(0.12), lineWidth: 1))
+    }
+}
+
 struct BarGraph: View {
     let counts: [Int]
 
@@ -184,7 +230,7 @@ struct BarGraph: View {
         HStack(alignment: .bottom, spacing: 3) {
             ForEach(counts.indices, id: \.self) { i in
                 RoundedRectangle(cornerRadius: 2)
-                    .fill(counts[i] > 0 ? Color.accentColor : Color.secondary.opacity(0.25))
+                    .fill(counts[i] > 0 ? Theme.accent : Color.secondary.opacity(0.25))
                     .frame(width: 7, height: max(4, 34 * CGFloat(counts[i]) / CGFloat(top)))
             }
         }
@@ -305,7 +351,8 @@ struct ActivityView: View {
                 VStack(alignment: .leading, spacing: 10) {
                     if let e = model.lastError { Text(e).font(.caption).foregroundStyle(.red) }
                     if !model.alerts.isEmpty { AlertsSection(); Divider().padding(.vertical, 4) }
-                    HeaderView(count: model.feed.count, showBars: true)
+                    TilesView()
+                    Divider().padding(.vertical, 4)
                     if model.feed.isEmpty {
                         Text("Nothing happened in this period.")
                             .foregroundStyle(.secondary).padding(.top, 30).frame(maxWidth: .infinity)
@@ -360,12 +407,12 @@ struct AlertRowView: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: "exclamationmark.triangle").font(.system(size: 15))
-                .foregroundStyle(Color.accentColor)
-                .frame(width: 30, height: 30)
-                .background(Circle().strokeBorder(Color.accentColor, lineWidth: 1.5))
-            VStack(alignment: .leading, spacing: 1) {
-                Text(AlertText.title(alert)).fontWeight(.semibold).lineLimit(1)
+            Image(systemName: "exclamationmark.triangle").font(.system(size: 16))
+                .foregroundStyle(Theme.accent)
+                .frame(width: 34, height: 34)
+                .background(Circle().strokeBorder(Theme.accent, lineWidth: 1.5))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(AlertText.title(alert)).font(.system(size: 14, weight: .semibold)).lineLimit(1)
                 if let ts = alert.action.timestamp {
                     Text(stampString(ts)).font(.system(size: 11)).foregroundColor(Color.secondary.opacity(0.65))
                 }
@@ -373,11 +420,12 @@ struct AlertRowView: View {
             Spacer(minLength: 8)
             Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary)
         }
-        .padding(.vertical, 10).padding(.horizontal, 12)
-        .background(selected ? Color.accentColor.opacity(0.12) : Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
-        .overlay(alignment: .leading) {
-            RoundedRectangle(cornerRadius: 2).fill(Color.accentColor).frame(width: 3).padding(.vertical, 6)
-        }
+        .padding(.vertical, 12).padding(.leading, 17).padding(.trailing, 14)
+        .background(Color(nsColor: .controlBackgroundColor))
+        .overlay(alignment: .leading) { Rectangle().fill(Theme.accent).frame(width: 3) }   // full height, flush with the edge
+        .clipShape(RoundedRectangle(cornerRadius: 10))
+        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(selected ? Theme.accent : Color.secondary.opacity(0.25),
+                                                                lineWidth: selected ? 2 : 1))
         .contentShape(Rectangle())
     }
 }
@@ -392,9 +440,9 @@ struct AlertPanel: View {
             VStack(alignment: .leading, spacing: 14) {
                 HStack {
                     Image(systemName: "exclamationmark.triangle").font(.system(size: 18))
-                        .foregroundStyle(Color.accentColor)
+                        .foregroundStyle(Theme.accent)
                         .frame(width: 40, height: 40)
-                        .background(Circle().strokeBorder(Color.accentColor, lineWidth: 1.5))
+                        .background(Circle().strokeBorder(Theme.accent, lineWidth: 1.5))
                     Text(AlertText.title(alert)).font(.headline).lineLimit(3)
                     Spacer()
                     Button { model.selectedAlert = nil } label: { Image(systemName: "xmark") }.buttonStyle(.plain)
@@ -455,7 +503,7 @@ struct FeedRowView: View {
         .overlay(alignment: .leading) {
             if row.failed { RoundedRectangle(cornerRadius: 2).fill(Color.secondary.opacity(0.6)).frame(width: 3).padding(.vertical, 6) }
         }
-        .background(selected ? Color.accentColor.opacity(0.12) : .clear, in: RoundedRectangle(cornerRadius: 10))
+        .background(selected ? Theme.accent.opacity(0.12) : .clear, in: RoundedRectangle(cornerRadius: 10))
         .contentShape(Rectangle())
     }
 }
@@ -577,7 +625,7 @@ struct PromptRowView: View {
             Spacer(minLength: 8)
         }
         .padding(.vertical, 10).padding(.horizontal, 8)
-        .background(selected ? Color.accentColor.opacity(0.12) : .clear, in: RoundedRectangle(cornerRadius: 10))
+        .background(selected ? Theme.accent.opacity(0.12) : .clear, in: RoundedRectangle(cornerRadius: 10))
         .contentShape(Rectangle())
     }
 }
