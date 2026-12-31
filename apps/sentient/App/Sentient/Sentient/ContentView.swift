@@ -191,14 +191,63 @@ struct TilesView: View {
     var body: some View {
         let feed = model.feed
         let n: ([ActionKind]) -> Int = { kinds in feed.filter { kinds.contains($0.kind) }.count }
-        let items: [(String, Int, Bool)] = [
-            ("Actions", feed.count, false),
-            ("Failed", feed.filter { $0.failed }.count, false),
-            ("Files changed", n([.created, .updated, .moved]), false),
-            ("Removed", n([.removed]), true),
-            ("Sites visited", n([.network]), false),
-            ("Commands run", n([.ranCommand]), false),
-        ]
+        TileBlock(items: [
+            ("Actions", "\(feed.count)", false),
+            ("Failed", "\(feed.filter { $0.failed }.count)", false),
+            ("Files changed", "\(n([.created, .updated, .moved]))", false),
+            ("Removed", "\(n([.removed]))", true),
+            ("Sites visited", "\(n([.network]))", false),
+            ("Commands run", "\(n([.ranCommand]))", false),
+        ])
+    }
+}
+
+/// Tiles for the Prompts page: the first two are how many prompts and the average actions each caused.
+struct PromptTilesView: View {
+    @EnvironmentObject var model: AppModel
+
+    var body: some View {
+        let p = model.prompts
+        TileBlock(items: tileItems(
+            first: ("Prompts", "\(p.count)"), perLabel: "Actions per prompt", count: p.count,
+            chips: p.map { $0.chips }, failed: p.reduce(0) { $0 + $1.failedCount }))
+    }
+}
+
+/// Tiles for the Sessions page, the same way.
+struct SessionTilesView: View {
+    @EnvironmentObject var model: AppModel
+
+    var body: some View {
+        let s = model.sessions
+        TileBlock(items: tileItems(
+            first: ("Sessions", "\(s.count)"), perLabel: "Actions per session", count: s.count,
+            chips: s.map { $0.chips }, failed: s.reduce(0) { $0 + $1.failedCount }))
+    }
+}
+
+/// Every action counts for the average, whether it worked or failed (chips hold the ones that worked).
+private func tileItems(first: (String, String), perLabel: String, count: Int,
+                       chips: [[ActionKind: Int]], failed: Int) -> [(String, String, Bool)] {
+    func sum(_ kinds: [ActionKind]) -> Int { chips.reduce(0) { acc, c in acc + kinds.reduce(0) { $0 + (c[$1] ?? 0) } } }
+    let all = chips.reduce(0) { $0 + $1.values.reduce(0, +) } + failed
+    let avg = count == 0 ? "0" : String(format: "%.1f", Double(all) / Double(count))
+    let items: [(String, String, Bool)] = [
+        (first.0, first.1, false),
+        (perLabel, avg, false),
+        ("Files changed", "\(sum([.created, .updated, .moved]))", false),
+        ("Removed", "\(sum([.removed]))", true),
+        ("Sites visited", "\(sum([.network]))", false),
+        ("Commands run", "\(sum([.ranCommand]))", false),
+    ]
+    return items
+}
+
+/// Six tiles in one block with hairline dividers: label on top, number below. A highlighted tile turns cyan when not 0.
+struct TileBlock: View {
+    let items: [(String, String, Bool)]
+
+    var body: some View {
         VStack(spacing: 1) {
             ForEach(0..<2, id: \.self) { r in
                 HStack(spacing: 1) {
@@ -206,8 +255,8 @@ struct TilesView: View {
                         let t = items[r * 3 + c]
                         VStack(alignment: .leading, spacing: 2) {
                             Text(t.0).font(.system(size: 12, design: .monospaced)).foregroundStyle(.secondary).lineLimit(1)
-                            Text("\(t.1)").font(.system(size: 26, weight: .semibold)).monospacedDigit()
-                                .foregroundStyle(t.2 && t.1 > 0 ? Theme.accent : Color.primary)
+                            Text(t.1).font(.system(size: 26, weight: .semibold)).monospacedDigit()
+                                .foregroundStyle(t.2 && t.1 != "0" ? Theme.accent : Color.primary)
                         }
                         .padding(.horizontal, 14).padding(.vertical, 12)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -575,7 +624,8 @@ struct PromptsView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 10) {
                     if let e = model.lastError { Text(e).font(.caption).foregroundStyle(.red) }
-                    HeaderView(count: model.prompts.count, noun: model.prompts.count == 1 ? "prompt" : "prompts")
+                    PromptTilesView()
+                    Divider().padding(.vertical, 4)
                     if let s = model.sessionFilter {
                         HStack(spacing: 8) {
                             Image(systemName: "rectangle.stack").foregroundStyle(.secondary)
@@ -691,7 +741,8 @@ struct SessionsView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 10) {
                 if let e = model.lastError { Text(e).font(.caption).foregroundStyle(.red) }
-                HeaderView(count: model.sessions.count, noun: model.sessions.count == 1 ? "session" : "sessions")
+                SessionTilesView()
+                Divider().padding(.vertical, 4)
                 if model.sessions.isEmpty {
                     Text("No sessions in this period.")
                         .foregroundStyle(.secondary).padding(.top, 30).frame(maxWidth: .infinity)
