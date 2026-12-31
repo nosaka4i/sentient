@@ -164,22 +164,16 @@ struct PeriodMenu: View {
     }
 }
 
-/// The big number, its words, and (for Activity) the small bar graph.
+/// The top of the Prompts and Sessions pages: the big number and its word. The period is not repeated;
+/// the dropdown in the toolbar already shows it.
 struct HeaderView: View {
-    @EnvironmentObject var model: AppModel
     let count: Int
-    var noun: String? = nil
-    var showBars = false
+    let noun: String
 
     var body: some View {
-        HStack(alignment: .bottom) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text("\(count)").font(.system(size: 30, weight: .bold)).monospacedDigit()
-                Text([noun, model.period.headlineSuffix].compactMap { $0 }.joined(separator: " "))
-                    .font(.title3).foregroundStyle(.secondary)
-            }
-            Spacer()
-            if showBars { BarGraph(counts: model.bars) }
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text("\(count)").font(.system(size: 30, weight: .bold)).monospacedDigit()
+            Text(noun).font(.title3).foregroundStyle(.secondary)
         }
     }
 }
@@ -190,41 +184,16 @@ struct TilesView: View {
 
     var body: some View {
         let c = model.counts
-        TileBlock(items: tileItems(first: nil, counts: c) + [("actions / failed", "\(c.failed)", false)])
+        func sum(_ kinds: [ActionKind]) -> Int { kinds.reduce(0) { $0 + (c.kinds[$1] ?? 0) } }
+        TileBlock(items: [
+            ("files / read", "\(sum([.read]))", false),
+            ("files / changed", "\(sum([.created, .updated, .moved]))", false),
+            ("files / deleted", "\(sum([.removed]))", true),
+            ("web / requests", "\(sum([.network]))", false),
+            ("commands / run", "\(sum([.ranCommand]))", false),
+            ("actions / failed", "\(c.failed)", false),
+        ])
     }
-}
-
-/// Tiles for the Prompts page: how many prompts, then the actions they caused.
-struct PromptTilesView: View {
-    @EnvironmentObject var model: AppModel
-
-    var body: some View {
-        TileBlock(items: tileItems(first: ("prompts", "\(model.prompts.count)"), counts: model.promptCounts))
-    }
-}
-
-/// Tiles for the Sessions page, the same way.
-struct SessionTilesView: View {
-    @EnvironmentObject var model: AppModel
-
-    var body: some View {
-        TileBlock(items: tileItems(first: ("sessions", "\(model.sessions.count)"), counts: model.counts))
-    }
-}
-
-/// What the agents did, from the one shared query, so a number is the same on every page.
-/// A page's own count (prompts, sessions) goes first when given.
-private func tileItems(first: (String, String)?, counts: ActionCounts) -> [(String, String, Bool)] {
-    func sum(_ kinds: [ActionKind]) -> Int { kinds.reduce(0) { $0 + (counts.kinds[$1] ?? 0) } }
-    let head: [(String, String, Bool)] = first.map { [($0.0, $0.1, false)] } ?? []
-    let items: [(String, String, Bool)] = head + [
-        ("files / read", "\(sum([.read]))", false),
-        ("files / changed", "\(sum([.created, .updated, .moved]))", false),
-        ("files / deleted", "\(sum([.removed]))", true),
-        ("web / requests", "\(sum([.network]))", false),
-        ("commands / run", "\(sum([.ranCommand]))", false),
-    ]
-    return items
 }
 
 /// pro's tile label: "files / changed", the first word brighter and medium weight, the rest dimmer.
@@ -621,7 +590,7 @@ struct PromptsView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 10) {
                     if let e = model.lastError { Text(e).font(.caption).foregroundStyle(.red) }
-                    PromptTilesView()
+                    HeaderView(count: model.prompts.count, noun: model.prompts.count == 1 ? "prompt" : "prompts")
                     Divider().padding(.vertical, 4)
                     if let s = model.sessionFilter {
                         HStack(spacing: 8) {
@@ -736,7 +705,7 @@ struct SessionsView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 10) {
                 if let e = model.lastError { Text(e).font(.caption).foregroundStyle(.red) }
-                SessionTilesView()
+                HeaderView(count: model.sessions.count, noun: model.sessions.count == 1 ? "session" : "sessions")
                 Divider().padding(.vertical, 4)
                 if model.sessions.isEmpty {
                     Text("No sessions in this period.")
@@ -757,22 +726,19 @@ struct SessionsView: View {
 struct SessionRowView: View {
     let session: SessionRow
 
-    private var subtitle: String {
-        let prompts = "\(session.promptCount) prompt\(session.promptCount == 1 ? "" : "s")"
-        guard let a = session.startedAt, let b = session.endedAt else { return prompts }
-        return "\(prompts) · \(Activity.duration(ms: Int(b.timeIntervalSince(a) * 1000)))"
-    }
+    private var subtitle: String { "\(session.promptCount) prompt\(session.promptCount == 1 ? "" : "s")" }
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
             VStack(alignment: .leading, spacing: 3) {
-                Text(session.project ?? "Unknown project").fontWeight(.semibold).lineLimit(1)
+                Text(session.project ?? "Unknown project").font(.system(size: 14)).foregroundStyle(Color.primary.opacity(0.85)).lineLimit(1)
                 if let l = subline(subtitle, session.startedAt) { l }
                 ActionPills(chips: session.chips, failed: session.failedCount).padding(.top, 3)
             }
             Spacer(minLength: 8)
         }
-        .padding(.vertical, 10).padding(.horizontal, 8)
+        .padding(.vertical, 11).padding(.horizontal, 8)
+        .overlay(alignment: .bottom) { Divider() }
         .contentShape(Rectangle())
     }
 }

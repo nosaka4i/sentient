@@ -18,10 +18,8 @@ final class AppModel: ObservableObject {
     @Published var sessions: [SessionRow] = []
     @Published var agents: [String] = []
     @Published var bars: [Int] = []
-    /// What the tiles total, from one query for every page: all actions in the period for this agent.
-    /// `promptCounts` is the same, narrowed to one session while the Prompts page is filtered to it.
+    /// What the Activity tiles total: all actions in the period for this agent.
     @Published var counts = ActionCounts()
-    @Published var promptCounts = ActionCounts()
     /// What needs the user's attention for the open agent, and how many per agent (for the sidebar badges).
     @Published var alerts: [AlertRow] = []
     @Published var alertCounts: [String: Int] = [:]
@@ -239,7 +237,6 @@ final class AppModel: ObservableObject {
             let sessions = (try? store.sessions(since: since, agent: agent)) ?? []
             let agents = (try? store.agents()) ?? []
             let tileCounts = (try? store.actionCounts(since: since, agent: agent)) ?? ActionCounts()
-            let promptTileCounts = sessionId == nil ? tileCounts : ((try? store.actionCounts(since: since, agent: agent, sessionId: sessionId)) ?? ActionCounts())
             let rules = AlertRules()
             let allAlerts = (try? store.alerts(rules: rules)) ?? []
             var counts: [String: Int] = [:]
@@ -258,7 +255,6 @@ final class AppModel: ObservableObject {
                 self.alertCounts = counts
                 self.bars = bars
                 self.counts = tileCounts
-                self.promptCounts = promptTileCounts
                 if let failure { self.lastError = failure }
                 self.syncing = false
                 self.chooseSelection()
