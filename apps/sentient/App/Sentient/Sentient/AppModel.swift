@@ -18,6 +18,8 @@ final class AppModel: ObservableObject {
     @Published var sessions: [SessionRow] = []
     @Published var agents: [String] = []
     @Published var bars: [Int] = []
+    /// Plain reads in the period (the Activity list leaves them out).
+    @Published var readCount = 0
     /// What needs the user's attention for the open agent, and how many per agent (for the sidebar badges).
     @Published var alerts: [AlertRow] = []
     @Published var alertCounts: [String: Int] = [:]
@@ -234,6 +236,7 @@ final class AppModel: ObservableObject {
             let prompts = (try? store.prompts(since: since, agent: agent, sessionId: sessionId)) ?? []
             let sessions = (try? store.sessions(since: since, agent: agent)) ?? []
             let agents = (try? store.agents()) ?? []
+            let reads = (try? store.readCount(since: since, agent: agent)) ?? 0
             let rules = AlertRules()
             let allAlerts = (try? store.alerts(rules: rules)) ?? []
             var counts: [String: Int] = [:]
@@ -251,6 +254,7 @@ final class AppModel: ObservableObject {
                 self.alerts = alerts
                 self.alertCounts = counts
                 self.bars = bars
+                self.readCount = reads
                 if let failure { self.lastError = failure }
                 self.syncing = false
                 self.chooseSelection()

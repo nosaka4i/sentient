@@ -115,6 +115,19 @@ extension Store {
         }
     }
 
+    /// How many plain reads happened (the feed leaves them out). Failed reads are not counted.
+    public func readCount(since: Date?, agent: String? = nil) throws -> Int {
+        try db.read { db in
+            var where_ = ["a.kind = 'read'", "a.failed = 0"]
+            var args: [DatabaseValueConvertible] = []
+            if let since { where_.append("a.ts >= ?"); args.append(since.timeIntervalSince1970) }
+            if let agent { where_.append("s.agent = ?"); args.append(agent) }
+            return try Int.fetchOne(db, sql: """
+                SELECT COUNT(*) FROM actions a LEFT JOIN sessions s ON s.id = a.session_id WHERE\u{20}
+                """ + where_.joined(separator: " AND "), arguments: StatementArguments(args)) ?? 0
+        }
+    }
+
     /// Prompts since a time (nil = all time), newest first, each with what it caused.
     /// Optionally only one agent's, or only one session's.
     public func prompts(since: Date?, agent: String? = nil, sessionId: String? = nil, limit: Int = 200) throws -> [PromptCard] {

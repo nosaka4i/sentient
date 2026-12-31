@@ -59,6 +59,14 @@ final class AlertsStoreTests: XCTestCase {
         XCTAssertEqual(try store.alerts(rules: rules).count, 1)
     }
 
+    func testReadCountCountsOnlyReads() throws {
+        let store = try store(sample)
+        XCTAssertEqual(try store.readCount(since: nil), 2)
+        XCTAssertEqual(try store.readCount(since: nil, agent: "claude-code"), 2)
+        XCTAssertEqual(try store.readCount(since: nil, agent: "codex"), 0)
+        XCTAssertEqual(try store.readCount(since: Date(timeIntervalSince1970: 4_000_000_000)), 0)
+    }
+
     func testCountsPerAgentAndFilter() throws {
         let store = try store(sample)
         XCTAssertEqual(try store.alertCounts(rules: rules), ["claude-code": 2])
