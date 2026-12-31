@@ -238,8 +238,8 @@ final class AppModel: ObservableObject {
             let prompts = (try? store.prompts(since: since, agent: agent, sessionId: sessionId)) ?? []
             let sessions = (try? store.sessions(since: since, agent: agent)) ?? []
             let agents = (try? store.agents()) ?? []
-            let counts = (try? store.actionCounts(since: since, agent: agent)) ?? ActionCounts()
-            let promptCounts = sessionId == nil ? counts : ((try? store.actionCounts(since: since, agent: agent, sessionId: sessionId)) ?? ActionCounts())
+            let tileCounts = (try? store.actionCounts(since: since, agent: agent)) ?? ActionCounts()
+            let promptTileCounts = sessionId == nil ? tileCounts : ((try? store.actionCounts(since: since, agent: agent, sessionId: sessionId)) ?? ActionCounts())
             let rules = AlertRules()
             let allAlerts = (try? store.alerts(rules: rules)) ?? []
             var counts: [String: Int] = [:]
@@ -257,8 +257,8 @@ final class AppModel: ObservableObject {
                 self.alerts = alerts
                 self.alertCounts = counts
                 self.bars = bars
-                self.counts = counts
-                self.promptCounts = promptCounts
+                self.counts = tileCounts
+                self.promptCounts = promptTileCounts
                 if let failure { self.lastError = failure }
                 self.syncing = false
                 self.chooseSelection()
