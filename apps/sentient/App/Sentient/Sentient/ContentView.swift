@@ -184,7 +184,7 @@ struct TilesView: View {
 
     var body: some View {
         let c = model.counts
-        func sum(_ kinds: [ActionKind]) -> Int { kinds.reduce(0) { $0 + (c.kinds[$1] ?? 0) } }
+        let sum: ([ActionKind]) -> Int = { kinds in kinds.reduce(0) { $0 + (c.kinds[$1] ?? 0) } }
         TileBlock(items: [
             ("files / read", "\(sum([.read]))", false),
             ("files / changed", "\(sum([.created, .updated, .moved]))", false),
