@@ -59,12 +59,17 @@ final class AlertsStoreTests: XCTestCase {
         XCTAssertEqual(try store.alerts(rules: rules).count, 1)
     }
 
-    func testReadCountCountsOnlyReads() throws {
+    func testActionCountsTotalEveryKindInThePeriod() throws {
         let store = try store(sample)
-        XCTAssertEqual(try store.readCount(since: nil), 2)
-        XCTAssertEqual(try store.readCount(since: nil, agent: "claude-code"), 2)
-        XCTAssertEqual(try store.readCount(since: nil, agent: "codex"), 0)
-        XCTAssertEqual(try store.readCount(since: Date(timeIntervalSince1970: 4_000_000_000)), 0)
+        let all = try store.actionCounts(since: nil)
+        XCTAssertEqual(all.kinds[.read], 2)
+        XCTAssertEqual((all.kinds[.created] ?? 0) + (all.kinds[.updated] ?? 0), 2, "the two writes, whichever way they are classed")
+        XCTAssertEqual(all.failed, 0)
+        XCTAssertEqual(try store.actionCounts(since: nil, agent: "claude-code"), all)
+        XCTAssertEqual(try store.actionCounts(since: nil, agent: "codex"), ActionCounts())
+        XCTAssertEqual(try store.actionCounts(since: nil, sessionId: "s1"), all)
+        XCTAssertEqual(try store.actionCounts(since: nil, sessionId: "other"), ActionCounts())
+        XCTAssertEqual(try store.actionCounts(since: Date(timeIntervalSince1970: 4_000_000_000)), ActionCounts())
     }
 
     func testCountsPerAgentAndFilter() throws {

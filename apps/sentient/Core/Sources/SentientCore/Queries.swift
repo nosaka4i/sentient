@@ -28,6 +28,13 @@ public struct SessionRow: Equatable {
     public var failedCount: Int
 }
 
+/// Totals for the tiles: actions that worked, per kind, and how many failed.
+public struct ActionCounts: Equatable {
+    public var kinds: [ActionKind: Int] = [:]
+    public var failed = 0
+    public init() {}
+}
+
 public struct SearchHit: Equatable {
     public var promptId: Int64?
     public var actionId: Int64?
@@ -115,16 +122,25 @@ extension Store {
         }
     }
 
-    /// How many plain reads happened (the feed leaves them out). Failed reads are not counted.
-    public func readCount(since: Date?, agent: String? = nil) throws -> Int {
+    /// What the tiles total: every action in the period (reads included), per kind, plus how many failed.
+    /// The same numbers on every page: Activity, Prompts and Sessions all use this one query.
+    public func actionCounts(since: Date?, agent: String? = nil, sessionId: String? = nil) throws -> ActionCounts {
         try db.read { db in
-            var where_ = ["a.kind = 'read'", "a.failed = 0"]
+            var where_: [String] = []
             var args: [DatabaseValueConvertible] = []
             if let since { where_.append("a.ts >= ?"); args.append(since.timeIntervalSince1970) }
             if let agent { where_.append("s.agent = ?"); args.append(agent) }
-            return try Int.fetchOne(db, sql: """
-                SELECT COUNT(*) FROM actions a LEFT JOIN sessions s ON s.id = a.session_id WHERE\u{20}
-                """ + where_.joined(separator: " AND "), arguments: StatementArguments(args)) ?? 0
+            if let sessionId { where_.append("a.session_id = ?"); args.append(sessionId) }
+            let clause = where_.isEmpty ? "" : " WHERE " + where_.joined(separator: " AND ")
+            var out = ActionCounts()
+            let rows = try Row.fetchAll(db, sql: """
+                SELECT a.kind, a.failed, COUNT(*) AS n FROM actions a LEFT JOIN sessions s ON s.id = a.session_id
+                """ + clause + " GROUP BY a.kind, a.failed", arguments: StatementArguments(args))
+            for r in rows {
+                let n: Int = r["n"]
+                if (r["failed"] as Int) != 0 { out.failed += n } else if let k = ActionKind(rawValue: r["kind"]) { out.kinds[k, default: 0] += n }
+            }
+            return out
         }
     }
 

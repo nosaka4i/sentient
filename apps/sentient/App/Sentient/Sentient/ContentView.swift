@@ -189,16 +189,8 @@ struct TilesView: View {
     @EnvironmentObject var model: AppModel
 
     var body: some View {
-        let feed = model.feed
-        let n: ([ActionKind]) -> Int = { kinds in feed.filter { kinds.contains($0.kind) }.count }
-        TileBlock(items: [
-            ("files / read", "\(model.readCount)", false),
-            ("files / changed", "\(n([.created, .updated, .moved]))", false),
-            ("files / deleted", "\(n([.removed]))", true),
-            ("web / requests", "\(n([.network]))", false),
-            ("commands / run", "\(n([.ranCommand]))", false),
-            ("actions / failed", "\(feed.filter { $0.failed }.count)", false),
-        ])
+        let c = model.counts
+        TileBlock(items: tileItems(first: nil, counts: c) + [("actions / failed", "\(c.failed)", false)])
     }
 }
 
@@ -207,10 +199,7 @@ struct PromptTilesView: View {
     @EnvironmentObject var model: AppModel
 
     var body: some View {
-        let p = model.prompts
-        TileBlock(items: tileItems(
-            first: ("prompts", "\(p.count)"),
-            chips: p.map { $0.chips }, failed: p.reduce(0) { $0 + $1.failedCount }))
+        TileBlock(items: tileItems(first: ("prompts", "\(model.prompts.count)"), counts: model.promptCounts))
     }
 }
 
@@ -219,18 +208,16 @@ struct SessionTilesView: View {
     @EnvironmentObject var model: AppModel
 
     var body: some View {
-        let s = model.sessions
-        TileBlock(items: tileItems(
-            first: ("sessions", "\(s.count)"),
-            chips: s.map { $0.chips }, failed: s.reduce(0) { $0 + $1.failedCount }))
+        TileBlock(items: tileItems(first: ("sessions", "\(model.sessions.count)"), counts: model.counts))
     }
 }
 
-/// Six tiles: the page's own count, then what the agents did.
-private func tileItems(first: (String, String), chips: [[ActionKind: Int]], failed: Int) -> [(String, String, Bool)] {
-    func sum(_ kinds: [ActionKind]) -> Int { chips.reduce(0) { acc, c in acc + kinds.reduce(0) { $0 + (c[$1] ?? 0) } } }
-    let items: [(String, String, Bool)] = [
-        (first.0, first.1, false),
+/// What the agents did, from the one shared query, so a number is the same on every page.
+/// A page's own count (prompts, sessions) goes first when given.
+private func tileItems(first: (String, String)?, counts: ActionCounts) -> [(String, String, Bool)] {
+    func sum(_ kinds: [ActionKind]) -> Int { kinds.reduce(0) { $0 + (counts.kinds[$1] ?? 0) } }
+    let head: [(String, String, Bool)] = first.map { [($0.0, $0.1, false)] } ?? []
+    let items: [(String, String, Bool)] = head + [
         ("files / read", "\(sum([.read]))", false),
         ("files / changed", "\(sum([.created, .updated, .moved]))", false),
         ("files / deleted", "\(sum([.removed]))", true),
