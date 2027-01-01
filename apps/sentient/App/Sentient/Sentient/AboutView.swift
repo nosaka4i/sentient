@@ -40,7 +40,7 @@ struct AboutView: View {
             VStack(spacing: 6) {
                 Link("https://nosaka.ai", destination: AboutLinks.website)
                 Link("Privacy Policy", destination: AboutLinks.privacy)
-                Link("Contact: support@nosaka.ai", destination: AboutLinks.contact)
+                Link("support@nosaka.ai", destination: AboutLinks.contact)
                 Button("Licences") { openWindow(id: "licences") }
                     .buttonStyle(.link)
             }
