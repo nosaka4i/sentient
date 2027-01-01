@@ -130,6 +130,36 @@ final class CodexSyncTests: XCTestCase {
         XCTAssertEqual(try store.prompts(since: nil, agent: "codex").map(\.text), ["look around"])
     }
 
+    func testReadingTheSameLinesAgainAddsNothing() throws {
+        let store = try Store(path: nil)
+        let claude = [
+            #"{"type":"user","uuid":"u1","sessionId":"c1","cwd":"/work/x","timestamp":"2026-12-21T09:00:00.000Z","isSidechain":false,"message":{"role":"user","content":"hello"}}"#,
+            #"{"type":"assistant","uuid":"a1","sessionId":"c1","cwd":"/work/x","timestamp":"2026-12-21T09:00:01.000Z","message":{"role":"assistant","content":[{"type":"tool_use","id":"t1","name":"Read","input":{"file_path":"/work/x/a.txt"}}]}}"#,
+            #"{"type":"user","uuid":"r1","sessionId":"c1","timestamp":"2026-12-21T09:00:02.000Z","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"t1","content":"x","is_error":false}]}}"#,
+        ]
+        var offset = 0
+        let lines = claude.map { s -> Store.LogLine in
+            defer { offset += s.utf8.count + 1 }
+            return Store.LogLine(offset: offset, data: Data(s.utf8))
+        }
+        try store.ingest(file: "f1", lines: lines, newOffset: offset)
+        try store.ingest(file: "f1", lines: lines, newOffset: offset)          // the cursor was lost: the same file from byte 0
+        try store.ingest(file: "moved/f1", lines: lines, newOffset: offset)    // or the same log under another path
+
+        XCTAssertEqual(try store.prompts(since: nil, agent: "claude-code").count, 1)
+        XCTAssertEqual(try store.feed(since: nil, agent: "claude-code", includeReads: true).count, 1)
+    }
+
+    func testUnrecognisedRecordsAreCountedPerAgentEvenForTheSameType() throws {
+        _ = try write(main, mainSession + [#"{"timestamp":"2026-11-09T01:07:00.000Z","type":"brand_new_record","payload":{}}"#])
+        let store = try Store(path: nil)
+        try LogSync.sync(codexRoot: root, store: store)
+        let odd = #"{"type":"brand_new_record","sessionId":"c1"}"#
+        try store.ingest(file: "cf", lines: [Store.LogLine(offset: 0, data: Data(odd.utf8))], newOffset: odd.utf8.count + 1)
+        XCTAssertEqual(try store.agentStatus(agent: "codex").unrecognised, 1)
+        XCTAssertEqual(try store.agentStatus(agent: "claude-code").unrecognised, 1)
+    }
+
     func testNoCodexFolderIsNotAnError() throws {
         let store = try Store(path: nil)
         XCTAssertEqual(try LogSync.sync(codexRoot: root, store: store), SyncStats())

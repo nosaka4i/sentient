@@ -67,7 +67,7 @@ struct ContentView: View {
                 }
             }
             .navigationTitle("Sentient")
-            .navigationSubtitle("Agent activity · v\(model.version)")
+            .navigationSubtitle("Agent Monitor · v\(model.version)")
             .tint(Theme.accent)
         } else {
             FirstRunView()

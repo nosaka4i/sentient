@@ -44,6 +44,8 @@ public enum ClaudeCodeParser {
         guard let message = rec["message"] as? [String: Any] else { return [.unknown(type: "user")] }
         if let text = message["content"] as? String {
             if bool(rec["isMeta"]) { return [.ignored(type: "user-meta")] }
+            // After /compact, Claude Code writes a summary of the conversation as a "user" message. It is not something the person typed.
+            if bool(rec["isCompactSummary"]) { return [.ignored(type: "user-compact-summary")] }
             return [.prompt(text: text, meta: meta)]
         }
         guard let blocks = message["content"] as? [[String: Any]] else { return [.unknown(type: "user")] }

@@ -83,6 +83,38 @@ public final class Store {
         m.registerMigration("v4-unknown-agent") { db in
             try db.execute(sql: "ALTER TABLE unknown_types ADD COLUMN agent TEXT NOT NULL DEFAULT 'claude-code'")
         }
+        // Reading a line twice must not count it twice (a log moved or rewritten is read from the start again).
+        // First remove any copies already stored (keeping the oldest), then make repeats impossible.
+        // Unrecognised record types are now counted per agent: the same type from two agents is two rows.
+        m.registerMigration("v5-no-duplicates") { db in
+            try db.execute(sql: """
+                -- One tool call can do several things (rm a b), so an action is told apart by tool id, kind and subject.
+                DELETE FROM search WHERE ref IN (
+                    SELECT 'a:' || id FROM actions WHERE tool_use_id IS NOT NULL AND id NOT IN
+                        (SELECT MIN(id) FROM actions WHERE tool_use_id IS NOT NULL
+                         GROUP BY session_id, tool_use_id, kind, COALESCE(subject, '')));
+                DELETE FROM actions WHERE tool_use_id IS NOT NULL AND id NOT IN
+                    (SELECT MIN(id) FROM actions WHERE tool_use_id IS NOT NULL
+                     GROUP BY session_id, tool_use_id, kind, COALESCE(subject, ''));
+                DELETE FROM search WHERE ref IN (
+                    SELECT 'p:' || id FROM prompts WHERE uuid IS NOT NULL AND id NOT IN
+                        (SELECT MIN(id) FROM prompts WHERE uuid IS NOT NULL GROUP BY session_id, uuid));
+                DELETE FROM prompts WHERE uuid IS NOT NULL AND id NOT IN
+                    (SELECT MIN(id) FROM prompts WHERE uuid IS NOT NULL GROUP BY session_id, uuid);
+                DELETE FROM raw_lines WHERE id NOT IN (SELECT MIN(id) FROM raw_lines GROUP BY file, offset);
+
+                CREATE UNIQUE INDEX prompts_once ON prompts(session_id, uuid) WHERE uuid IS NOT NULL;
+                CREATE UNIQUE INDEX actions_once ON actions(session_id, tool_use_id, kind, COALESCE(subject, ''))
+                    WHERE tool_use_id IS NOT NULL;
+                CREATE UNIQUE INDEX raw_lines_once ON raw_lines(file, offset);
+
+                CREATE TABLE unknown_types_new(
+                    type TEXT NOT NULL, agent TEXT NOT NULL, count INTEGER NOT NULL, PRIMARY KEY(type, agent));
+                INSERT INTO unknown_types_new(type, agent, count) SELECT type, agent, count FROM unknown_types;
+                DROP TABLE unknown_types;
+                ALTER TABLE unknown_types_new RENAME TO unknown_types;
+                """)
+        }
         return m
     }
 
@@ -147,11 +179,13 @@ public final class Store {
                 var rawId: Int64? = nil
                 if keep {
                     try db.execute(sql: """
-                        INSERT INTO raw_lines(file, offset, line, sha256, captured_at, user_id, machine_id)
+                        INSERT OR IGNORE INTO raw_lines(file, offset, line, sha256, captured_at, user_id, machine_id)
                         VALUES (?, ?, ?, ?, ?, ?, ?)
                         """, arguments: [file, line.offset, String(decoding: line.data, as: UTF8.self),
                                          Hash.sha256Hex(line.data), now.timeIntervalSince1970, uid, mid])
-                    rawId = db.lastInsertedRowID
+                    rawId = db.changesCount > 0
+                        ? db.lastInsertedRowID
+                        : try Int64.fetchOne(db, sql: "SELECT id FROM raw_lines WHERE file = ? AND offset = ?", arguments: [file, line.offset])
                 }
 
                 for event in events {
@@ -160,9 +194,16 @@ public final class Store {
                         guard !meta.isSidechain, let session = meta.sessionId else { continue }
                         try touchSession(meta)
                         try db.execute(sql: """
-                            INSERT INTO prompts(session_id, uuid, text, ts, raw_id, user_id, machine_id)
+                            INSERT OR IGNORE INTO prompts(session_id, uuid, text, ts, raw_id, user_id, machine_id)
                             VALUES (?, ?, ?, ?, ?, ?, ?)
                             """, arguments: [session, meta.uuid, text, meta.timestamp?.timeIntervalSince1970, rawId, uid, mid])
+                        // Already stored (the same line read again): nothing to add, but later actions still belong to it.
+                        guard db.changesCount > 0 else {
+                            if let u = meta.uuid, let old = try Int64.fetchOne(db, sql: "SELECT id FROM prompts WHERE session_id = ? AND uuid = ?", arguments: [session, u]) {
+                                lastPrompt[session] = old
+                            }
+                            continue
+                        }
                         let id = db.lastInsertedRowID
                         lastPrompt[session] = id
                         try db.execute(sql: "INSERT INTO search(content, ref) VALUES (?, ?)", arguments: [text, "p:\(id)"])
@@ -189,7 +230,7 @@ public final class Store {
                     case let .unknown(type):
                         try db.execute(sql: """
                             INSERT INTO unknown_types(type, count, agent) VALUES (?, 1, ?)
-                            ON CONFLICT(type) DO UPDATE SET count = count + 1
+                            ON CONFLICT(type, agent) DO UPDATE SET count = count + 1
                             """, arguments: [type, agent])
 
                     case .ignored, .malformed:
@@ -214,10 +255,11 @@ public final class Store {
 
     private func insert(action a: Action, promptId: Int64?, rawId: Int64?, db: Database, uid: String, mid: String) throws {
         try db.execute(sql: """
-            INSERT INTO actions(session_id, prompt_id, kind, subject, connector, detail, failed, ts, tool_use_id, raw_id, user_id, machine_id, error)
+            INSERT OR IGNORE INTO actions(session_id, prompt_id, kind, subject, connector, detail, failed, ts, tool_use_id, raw_id, user_id, machine_id, error)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """, arguments: [a.sessionId, promptId, a.kind.rawValue, a.subject, a.connector, a.detail, a.failed ? 1 : 0,
                              a.timestamp?.timeIntervalSince1970, a.toolUseId, rawId, uid, mid, a.error])
+        guard db.changesCount > 0 else { return }   // the same tool call read again
         let id = db.lastInsertedRowID
         let text = [a.subject, a.detail].compactMap { $0 }.joined(separator: " ")
         if !text.isEmpty {

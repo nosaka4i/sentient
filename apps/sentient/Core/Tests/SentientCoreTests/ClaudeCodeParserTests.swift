@@ -23,6 +23,11 @@ final class ClaudeCodeParserTests: XCTestCase {
         XCTAssertEqual(events, [.ignored(type: "user-meta")])
     }
 
+    func testTheSummaryWrittenByCompactIsNotAPrompt() {
+        let events = parse(#"{"type":"user","isCompactSummary":true,"sessionId":"s1","message":{"role":"user","content":"This session is being continued from a previous conversation. Summary: ..."}}"#)
+        XCTAssertEqual(events, [.ignored(type: "user-compact-summary")])
+    }
+
     func testAssistantToolCallsBecomeOneEventEach() {
         let events = parse(#"{"type":"assistant","uuid":"a1","sessionId":"s1","message":{"role":"assistant","content":[{"type":"text","text":"ok"},{"type":"tool_use","id":"t1","name":"Bash","input":{"command":"rm -f old.txt","description":"x"}},{"type":"tool_use","id":"t2","name":"Write","input":{"file_path":"/work/a.txt","content":"hi"}}]}}"#)
         XCTAssertEqual(events.count, 2)
