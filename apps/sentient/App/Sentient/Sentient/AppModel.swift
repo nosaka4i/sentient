@@ -228,7 +228,7 @@ final class AppModel: ObservableObject {
         panel.directoryURL = realHome
         guard panel.runModal() == .OK, let url = panel.url else { return }
         guard AgentLocations.acceptsProgram(url, for: agent.rawValue) else {
-            lastError = "That isn't the \(AgentLocations.programName(for: agent.rawValue) ?? "") program for \(AgentInfo.name(agent.rawValue))."
+            lastError = "The selected file isn't \(AgentInfo.name(agent.rawValue)). Try again."
             return
         }
         lastError = nil
