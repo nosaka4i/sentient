@@ -65,7 +65,7 @@ pre {
 pre code { background: none; padding: 0; font-size: inherit; color: inherit; word-spacing: normal; }
 
 .brand { display: flex; align-items: center; gap: 10px; font-weight: 650; font-size: 18px; color: var(--text); text-decoration: none; }
-.brand-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--high); box-shadow: 0 0 12px var(--high); }
+.brand-dot { width: 24px; height: 24px; background: url("../favicon.svg") center / contain no-repeat; }
 .brand small { font-weight: 500; color: var(--text-3); font-size: 15px; }
 
 /* ---------- landing ---------- */
@@ -83,6 +83,7 @@ h2 { font-size: 28px; line-height: 1.25; margin: 0 0 12px; letter-spacing: -0.01
 .nav-links { display: flex; align-items: center; gap: 24px; font-size: 14.5px; }
 .nav-links a { color: var(--text-2); text-decoration: none; }
 .nav-links a:hover { color: var(--text); }
+.nav-links a.gh { display: block; width: 22px; height: 22px; background: currentColor; -webkit-mask: url("github.svg") center / contain no-repeat; mask: url("github.svg") center / contain no-repeat; }
 .nav-links a.nav-dl { color: var(--high-fg); background: var(--high); font-weight: 600; padding: 6px 14px; border-radius: 6px; }
 
 .hero { padding: 56px 0 72px; display: grid; grid-template-columns: 1fr; gap: 40px; }
