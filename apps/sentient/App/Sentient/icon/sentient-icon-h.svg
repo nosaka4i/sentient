@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Sentient app icon, placeholder (mock app-icon-05, concept H): black tile, three cyan arcs turning around a red centre.
+     This will change. 1024 x 1024 canvas. The Mac draws no mask for you, so the tile is inset by 100 px on every side
+     (824 px square, rounded) and the margin stays transparent. Export as PNG at 1024 x 1024. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="dk" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0b0b0c"/>
+      <stop offset="1" stop-color="#000000"/>
+    </linearGradient>
+  </defs>
+  <rect x="100" y="100" width="824" height="824" rx="185" ry="185" fill="url(#dk)"/>
+  <g fill="none" stroke="#04d9ff" stroke-width="66" stroke-linecap="round">
+    <path d="M512 281 A231 231 0 0 1 710 397"/>
+    <path d="M710 627 A231 231 0 0 1 512 743"/>
+    <path d="M314 627 A231 231 0 0 1 314 397"/>
+  </g>
+  <circle cx="512" cy="512" r="58" fill="#ff453a"/>
+</svg>
