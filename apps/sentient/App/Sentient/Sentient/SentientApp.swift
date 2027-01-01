@@ -1,4 +1,5 @@
 import Combine
+import SentientCore
 import SwiftUI
 
 @main
