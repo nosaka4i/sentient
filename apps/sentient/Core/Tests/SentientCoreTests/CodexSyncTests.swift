@@ -97,8 +97,12 @@ final class CodexSyncTests: XCTestCase {
         _ = try write(main, lines)
         let store = try Store(path: nil)
         try LogSync.sync(codexRoot: root, store: store)
-        XCTAssertEqual(try store.agentStatus(agent: "codex"), AgentStatus(sessions: 1, unrecognised: 1))
+        let codex = try store.agentStatus(agent: "codex")
+        XCTAssertEqual(codex.sessions, 1)
+        XCTAssertEqual(codex.unrecognised, 1)
+        XCTAssertNotNil(codex.lastActivity, "a session with prompts and actions has a last activity time")
         XCTAssertEqual(try store.agentStatus(agent: "claude-code"), AgentStatus(sessions: 0, unrecognised: 0))
+        XCTAssertNil(try store.agentStatus(agent: "claude-code").lastActivity, "nothing saved, no last activity")
     }
 
     func testDeletingOneAgentsDataLeavesTheOtherAlone() throws {

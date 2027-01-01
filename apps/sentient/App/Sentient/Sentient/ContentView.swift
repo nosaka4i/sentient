@@ -126,6 +126,12 @@ struct Placeholder: View {
 /// What the user is told about an agent in the setup page and in Settings.
 extension AgentFolder {
     var summary: String { "Shows what \(AgentInfo.name(rawValue)) did. Reads your \(folderName) folder." }
+
+    /// The agent maker's home page, linked from "Not installed" so someone who does not have it can get it.
+    /// Home pages only, not product or docs paths, because those move.
+    var productPage: URL {
+        URL(string: self == .claudeCode ? "https://claude.ai" : "https://openai.com")!
+    }
 }
 
 /// The first screen, shown until one agent is connected.
@@ -164,14 +170,31 @@ struct AgentsPage: View {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(AgentInfo.name(agent.rawValue)).font(.system(size: 15, weight: .semibold))
                             description(agent)
+                            // For an agent that keeps its data somewhere other than the default folder.
+                            if !model.allowed.contains(agent), model.installState(agent) != .notInstalled {
+                                Button("Choose a folder…") { model.chooseFolder(for: agent) }
+                                    .buttonStyle(.link).font(.caption)
+                            }
+                            // When the agent last did anything Sentient saved. If a user moved the agent's data folder,
+                            // this stops advancing, which is the clue.
+                            // Only while allowed: once it is not, the saved data stops growing, and a frozen date would mislead.
+                            if model.allowed.contains(agent), let last = model.statuses[agent]?.lastActivity {
+                                Text("Last activity · \(stampString(last))").font(.caption).foregroundColor(.secondary)
+                            }
                         }
                         Spacer(minLength: 8)
-                        // At most two buttons: allowed → Don't allow; not allowed → Allow, plus Delete data if anything is saved.
+                        // At most two buttons: allowed → Don't allow; not allowed → Allow (only if the agent's folder
+                        // exists here, else "Choose a folder…" for one kept elsewhere), plus Delete data if anything is saved.
                         if model.allowed.contains(agent) {
                             OutlineButton(title: "Don't allow") { model.stopAllowing(agent) }
                         } else {
                             if kept(agent) > 0 { OutlineButton(title: "Delete data") { confirmDelete = agent } }
-                            ConnectButton(title: "Allow") { model.grantFolder(agent) }
+                            switch model.installState(agent) {
+                            case .notInstalled:
+                                OutlineButton(title: "Locate…") { model.locateProgram(for: agent) }
+                            case .installedNotUsed, .ready:
+                                ConnectButton(title: "Allow") { model.allow(agent) }
+                            }
                         }
                     }
                     .padding(.horizontal, 18).padding(.vertical, 16)
@@ -190,8 +213,12 @@ struct AgentsPage: View {
                     }
                 }
 
-                Text("Allow opens a window already pointed at the agent's folder. Press Allow there once. Allowed agents appear in the sidebar.")
+                Text("Sentient reads only an agent's session logs, nothing else in its folder. Allowed agents appear in the sidebar.")
                     .font(.caption).foregroundStyle(.secondary).padding(.top, 10)
+                if model.allowed.isEmpty && AgentFolder.allCases.allSatisfy({ model.installState($0) == .notInstalled }) {
+                    Text("Neither agent was found on this Mac. Once you've installed and used one, come back here and allow it.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
                 if let e = model.lastError { Text(e).foregroundStyle(.red).font(.caption) }
             }
             .frame(maxWidth: 560)
@@ -212,13 +239,26 @@ struct AgentsPage: View {
     private func description(_ agent: AgentFolder) -> Text {
         guard model.allowed.contains(agent) else {
             let n = kept(agent)
-            guard n > 0 else { return Text(agent.summary).font(.callout).foregroundColor(.secondary) }
-            return Text("Not allowed · Sentient no longer reads the \(agent.folderName) folder · \(n) session\(n == 1 ? "" : "s") kept")
+            guard n > 0 else {
+                let name = AgentInfo.name(agent.rawValue)
+                let line: String
+                switch model.installState(agent) {
+                case .notInstalled:
+                    // "Not found on this Mac. Get Claude Code": the link goes to the agent's own page.
+                    // "Not found", not "not installed": all we know is that we did not find the program.
+                    var link = AttributedString("Get \(name)")
+                    link.link = agent.productPage
+                    return (Text("\(name) not found on this Mac. ").foregroundColor(.secondary) + Text(link)).font(.callout)
+                case .installedNotUsed, .ready: line = "Installed · Reads its session logs."
+                }
+                return Text(line).font(.callout).foregroundColor(.secondary)
+            }
+            return Text("Not allowed · Sentient no longer reads \(AgentInfo.name(agent.rawValue))'s folder · \(n) session\(n == 1 ? "" : "s") kept")
                 .font(.callout).foregroundColor(.secondary)
         }
         let s = model.statuses[agent] ?? AgentStatus(sessions: 0, unrecognised: 0)
         let allowed = Text("Allowed").foregroundColor(Theme.accent)
-        var rest = " · \(agent.folderName) · \(s.sessions) session\(s.sessions == 1 ? "" : "s") read"
+        var rest = " · \(AgentInfo.name(agent.rawValue))'s folder · \(s.sessions) session\(s.sessions == 1 ? "" : "s") read"
         if s.sessions == 0 {
             rest += " · no session logs found in this folder. Has \(AgentInfo.name(agent.rawValue)) been used on this Mac?"
         } else {

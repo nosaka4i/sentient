@@ -5,7 +5,11 @@ import GRDB
 public struct AgentStatus: Equatable {
     public var sessions: Int
     public var unrecognised: Int
-    public init(sessions: Int, unrecognised: Int) { self.sessions = sessions; self.unrecognised = unrecognised }
+    /// When the agent last did something that Sentient has saved (its newest prompt or action), if anything.
+    public var lastActivity: Date?
+    public init(sessions: Int, unrecognised: Int, lastActivity: Date? = nil) {
+        self.sessions = sessions; self.unrecognised = unrecognised; self.lastActivity = lastActivity
+    }
 }
 
 /// The app's database: the original log lines we kept, and the sessions, prompts and actions built from them.
@@ -292,7 +296,16 @@ public final class Store {
         let sessions = try db.read { db in
             try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM sessions WHERE agent = ?", arguments: [agent]) ?? 0
         }
-        return AgentStatus(sessions: sessions, unrecognised: try unknownTypes(agent: agent).values.reduce(0, +))
+        let last = try db.read { db in
+            try Double.fetchOne(db, sql: """
+                SELECT MAX(ts) FROM (
+                    SELECT ts FROM actions WHERE session_id IN (SELECT id FROM sessions WHERE agent = ?1)
+                    UNION ALL
+                    SELECT ts FROM prompts WHERE session_id IN (SELECT id FROM sessions WHERE agent = ?1))
+                """, arguments: [agent])
+        }
+        return AgentStatus(sessions: sessions, unrecognised: try unknownTypes(agent: agent).values.reduce(0, +),
+                           lastActivity: last.map { Date(timeIntervalSince1970: $0) })
     }
 
     /// Erases everything saved from one agent (its sessions, prompts, actions, kept log lines and read positions)

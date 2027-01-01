@@ -9,8 +9,12 @@ enum AgentFolder: String, CaseIterable, Identifiable {
     var id: String { rawValue }
     /// The folder's name in the home folder.
     var folderName: String { self == .claudeCode ? ".claude" : ".codex" }
-    /// Where the access permission is remembered. Claude Code keeps its original key so earlier installs still work.
-    var bookmarkKey: String { self == .claudeCode ? "claudeFolderBookmark" : "codexFolderBookmark" }
+    /// Whether the user has allowed Sentient to read this agent (Sentient's own consent, remembered in the preferences).
+    var consentKey: String { "allowed.\(rawValue)" }
+    /// A folder the user chose when the agent keeps its data somewhere other than the default.
+    var customFolderKey: String { "folder.\(rawValue)" }
+    /// The agent's program, when the user pointed at it ("Locate…") because it is not in a usual place.
+    var programKey: String { "program.\(rawValue)" }
 }
 
 /// One place in the sidebar: a screen of one agent, or Settings.
@@ -25,6 +29,10 @@ final class AppModel: ObservableObject {
     @Published var hasFolder = false
     /// Which agents' folders the user has allowed, and how reading each went (for Settings).
     @Published var allowed: Set<AgentFolder> = []
+    /// Which agents' folders exist on this Mac (rechecked on every refresh).
+    @Published var found: Set<AgentFolder> = []
+    /// Which agents' programs are installed here (found in the usual places, or pointed out by the user).
+    @Published var programs: Set<AgentFolder> = []
     @Published var statuses: [AgentFolder: AgentStatus] = [:]
     @Published var feed: [FeedRow] = []
     @Published var prompts: [PromptCard] = []
@@ -165,8 +173,13 @@ final class AppModel: ObservableObject {
     }
 
     // MARK: folder access
+    //
+    // This build is not sandboxed (it is a notarized download, not a Mac App Store build), so Sentient reads an
+    // agent's folder directly. "Allow" is Sentient's own consent, not a system permission. Only the agent's session
+    // logs are read (`projects/` for Claude Code, `sessions/` for Codex, see LogReader); nothing else in the folder
+    // is opened, in particular no login or authentication files.
 
-    /// The real home folder; inside the sandbox NSHomeDirectory() is the container, so ask the system.
+    /// The real home folder.
     private var realHome: URL {
         if let pw = getpwuid(getuid()), let dir = pw.pointee.pw_dir {
             return URL(fileURLWithPath: String(cString: dir), isDirectory: true)
@@ -174,33 +187,87 @@ final class AppModel: ObservableObject {
         return URL(fileURLWithPath: NSHomeDirectory())
     }
 
-    /// The user picks a folder for each agent they use: its logs live there. One is enough to start.
-    func grantFolder(_ agent: AgentFolder) {
+    /// Where this agent keeps its data: a folder the user chose, else the default under the home folder.
+    func folder(for agent: AgentFolder) -> URL {
+        if let path = UserDefaults.standard.string(forKey: agent.customFolderKey) {
+            return URL(fileURLWithPath: path, isDirectory: true)
+        }
+        return realHome.appendingPathComponent(agent.folderName, isDirectory: true)
+    }
+
+    /// Whether the agent's folder exists on this Mac, so the setup page can offer Allow only for agents that are there.
+    func isFound(_ agent: AgentFolder) -> Bool {
+        var isDir: ObjCBool = false
+        return FileManager.default.fileExists(atPath: folder(for: agent).path, isDirectory: &isDir) && isDir.boolValue
+    }
+
+    /// Where this agent's program is: the one the user pointed at, else the first in the usual places. Never run.
+    func programLocation(for agent: AgentFolder) -> URL? {
+        if let path = UserDefaults.standard.string(forKey: agent.programKey),
+           AgentLocations.acceptsProgram(URL(fileURLWithPath: path), for: agent.rawValue) {
+            return URL(fileURLWithPath: path)
+        }
+        guard let name = AgentLocations.programName(for: agent.rawValue) else { return nil }
+        return AgentLocations.findProgram(named: name, in: AgentLocations.programFolders(home: realHome))
+    }
+
+    /// What the setup page offers for this agent: Locate… if it is not here, otherwise Allow.
+    func installState(_ agent: AgentFolder) -> AgentInstallState {
+        AgentInstallState.of(programFound: programs.contains(agent), dataFolderFound: found.contains(agent))
+    }
+
+    /// "Locate…": the user points at the agent's program when it is somewhere we did not look.
+    func locateProgram(for agent: AgentFolder) {
         let panel = NSOpenPanel()
-        panel.message = "Choose your \(agent.folderName) folder so Sentient can show what \(AgentInfo.name(agent.rawValue)) did."
+        panel.message = "Choose the \(AgentLocations.programName(for: agent.rawValue) ?? "") program for \(AgentInfo.name(agent.rawValue))."
+        panel.prompt = "Choose"
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
+        panel.showsHiddenFiles = true
+        panel.directoryURL = realHome
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        guard AgentLocations.acceptsProgram(url, for: agent.rawValue) else {
+            lastError = "That isn't the \(AgentLocations.programName(for: agent.rawValue) ?? "") program for \(AgentInfo.name(agent.rawValue))."
+            return
+        }
+        lastError = nil
+        UserDefaults.standard.set(url.path, forKey: agent.programKey)
+        refresh()
+    }
+
+    /// "Allow": the user agrees that Sentient reads this agent's logs.
+    func allow(_ agent: AgentFolder) {
+        UserDefaults.standard.set(true, forKey: agent.consentKey)
+        use(agent)
+        selection = .settings   // stay on Settings so the user can allow the next agent
+        refresh()
+    }
+
+    /// For an agent that keeps its data somewhere else: the user points at the folder, which also allows it.
+    func chooseFolder(for agent: AgentFolder) {
+        let panel = NSOpenPanel()
+        panel.message = "Choose the folder where \(AgentInfo.name(agent.rawValue)) keeps its data."
         panel.prompt = "Allow"
         panel.canChooseFiles = false
         panel.canChooseDirectories = true
         panel.allowsMultipleSelection = false
         panel.showsHiddenFiles = true
-        panel.directoryURL = realHome.appendingPathComponent(agent.folderName, isDirectory: true)
+        panel.directoryURL = realHome
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        do {
-            let data = try url.bookmarkData(options: .withSecurityScope, includingResourceValuesForKeys: nil, relativeTo: nil)
-            UserDefaults.standard.set(data, forKey: agent.bookmarkKey)
-            use(folder: url, for: agent)
-            selection = .settings   // stay on Settings so the user can connect the next agent
-            refresh()
-        } catch {
-            lastError = "Could not remember the folder: \(error.localizedDescription)"
+        guard AgentLocations.acceptsDataFolder(url, for: agent.rawValue) else {
+            lastError = "That doesn't look like \(AgentInfo.name(agent.rawValue))'s folder."
+            return
         }
+        lastError = nil
+        UserDefaults.standard.set(url.path, forKey: agent.customFolderKey)
+        allow(agent)
     }
 
-    /// "Don't allow": stop reading this agent's folder and forget the permission. What was saved stays.
+    /// "Don't allow": stop reading this agent's folder. What was saved stays.
     func stopAllowing(_ agent: AgentFolder) {
-        roots[agent]?.stopAccessingSecurityScopedResource()
         roots[agent] = nil
-        UserDefaults.standard.removeObject(forKey: agent.bookmarkKey)
+        UserDefaults.standard.removeObject(forKey: agent.consentKey)
         allowed.remove(agent)
         refresh()
     }
@@ -212,21 +279,15 @@ final class AppModel: ObservableObject {
         refresh()
     }
 
+    /// At launch, start reading every agent the user allowed before.
     private func restoreFolders() {
-        for agent in AgentFolder.allCases {
-            guard let data = UserDefaults.standard.data(forKey: agent.bookmarkKey) else { continue }
-            var stale = false
-            guard let url = try? URL(resolvingBookmarkData: data, options: .withSecurityScope, relativeTo: nil, bookmarkDataIsStale: &stale) else { continue }
-            use(folder: url, for: agent)
-            if stale, let fresh = try? url.bookmarkData(options: .withSecurityScope, includingResourceValuesForKeys: nil, relativeTo: nil) {
-                UserDefaults.standard.set(fresh, forKey: agent.bookmarkKey)
-            }
+        for agent in AgentFolder.allCases where UserDefaults.standard.bool(forKey: agent.consentKey) {
+            use(agent)
         }
     }
 
-    private func use(folder: URL, for agent: AgentFolder) {
-        _ = folder.startAccessingSecurityScopedResource()
-        roots[agent] = folder
+    private func use(_ agent: AgentFolder) {
+        roots[agent] = folder(for: agent)
         allowed.insert(agent)
         hasFolder = true
     }
@@ -260,6 +321,10 @@ final class AppModel: ObservableObject {
     /// Reads whatever is new in the logs, then reloads what the window shows.
     func refresh() {
         guard let store else { return }
+        let nowFound = Set(AgentFolder.allCases.filter { isFound($0) })
+        if nowFound != found { found = nowFound }
+        let nowPrograms = Set(AgentFolder.allCases.filter { programLocation(for: $0) != nil })
+        if nowPrograms != programs { programs = nowPrograms }
         if syncing { refreshAgain = true; return }
         syncing = true
         let claudeRoot = roots[.claudeCode]
