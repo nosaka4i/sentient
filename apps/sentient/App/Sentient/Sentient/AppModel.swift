@@ -157,6 +157,13 @@ final class AppModel: ObservableObject {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.5.0"
     }
 
+    /// What an empty page says: nothing found of this agent yet, or just a quiet time range.
+    func emptyText(noun: String) -> String {
+        let saved = agentFilter.flatMap { AgentFolder(rawValue: $0) }.flatMap { statuses[$0]?.sessions } ?? 0
+        let name = agentFilter.map { AgentInfo.name($0) } ?? "your agent"
+        return EmptyText.message(agentName: name, savedSessions: saved, noun: noun)
+    }
+
     // MARK: folder access
 
     /// The real home folder; inside the sandbox NSHomeDirectory() is the container, so ask the system.

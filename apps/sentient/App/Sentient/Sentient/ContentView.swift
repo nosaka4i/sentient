@@ -495,8 +495,9 @@ struct ActivityView: View {
                     TilesView()
                     Divider().padding(.vertical, 4)
                     if model.feed.isEmpty {
-                        Text("Nothing happened in this period.")
-                            .foregroundStyle(.secondary).padding(.top, 30).frame(maxWidth: .infinity)
+                        Text(model.emptyText(noun: "activity"))
+                            .foregroundStyle(.secondary).multilineTextAlignment(.center)
+                            .padding(.top, 30).padding(.horizontal, 24).frame(maxWidth: .infinity)
                     }
                     rows(model.feed)
                 }
@@ -728,8 +729,9 @@ struct PromptsView: View {
                         .padding(.vertical, 2)
                     }
                     if model.prompts.isEmpty {
-                        Text("No prompts in this period.")
-                            .foregroundStyle(.secondary).padding(.top, 30).frame(maxWidth: .infinity)
+                        Text(model.emptyText(noun: "prompts"))
+                            .foregroundStyle(.secondary).multilineTextAlignment(.center)
+                            .padding(.top, 30).padding(.horizontal, 24).frame(maxWidth: .infinity)
                     }
                     LazyVStack(spacing: 2) {
                         ForEach(model.prompts, id: \.id) { card in
@@ -834,8 +836,9 @@ struct SessionsView: View {
                 HeaderView(count: model.sessions.count, noun: model.sessions.count == 1 ? "session" : "sessions")
                 Divider().padding(.vertical, 4)
                 if model.sessions.isEmpty {
-                    Text("No sessions in this period.")
-                        .foregroundStyle(.secondary).padding(.top, 30).frame(maxWidth: .infinity)
+                    Text(model.emptyText(noun: "sessions"))
+                        .foregroundStyle(.secondary).multilineTextAlignment(.center)
+                        .padding(.top, 30).padding(.horizontal, 24).frame(maxWidth: .infinity)
                 }
                 LazyVStack(spacing: 2) {
                     ForEach(model.sessions, id: \.id) { s in
