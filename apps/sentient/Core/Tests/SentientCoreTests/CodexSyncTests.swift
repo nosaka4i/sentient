@@ -101,6 +101,35 @@ final class CodexSyncTests: XCTestCase {
         XCTAssertEqual(try store.agentStatus(agent: "claude-code"), AgentStatus(sessions: 0, unrecognised: 0))
     }
 
+    func testDeletingOneAgentsDataLeavesTheOtherAlone() throws {
+        _ = try write(main, mainSession)
+        let store = try Store(path: nil)
+        try LogSync.sync(codexRoot: root, store: store)
+        let claude = [
+            #"{"type":"user","uuid":"u1","sessionId":"c1","cwd":"/work/x","timestamp":"2026-12-21T09:00:00.000Z","isSidechain":false,"message":{"role":"user","content":"hello"}}"#,
+            #"{"type":"assistant","uuid":"a1","sessionId":"c1","cwd":"/work/x","timestamp":"2026-12-21T09:00:01.000Z","message":{"role":"assistant","content":[{"type":"tool_use","id":"t1","name":"Read","input":{"file_path":"/work/x/a.txt"}}]}}"#,
+        ]
+        var offset = 0
+        let lines = claude.map { s -> Store.LogLine in
+            defer { offset += s.utf8.count + 1 }
+            return Store.LogLine(offset: offset, data: Data(s.utf8))
+        }
+        try store.ingest(file: "claude-file", lines: lines, newOffset: offset)
+        XCTAssertEqual(try store.agentStatus(agent: "claude-code").sessions, 1)
+
+        try store.deleteData(agent: "codex")
+
+        XCTAssertEqual(try store.agentStatus(agent: "codex"), AgentStatus(sessions: 0, unrecognised: 0))
+        XCTAssertTrue(try store.prompts(since: nil, agent: "codex").isEmpty)
+        XCTAssertTrue(try store.feed(since: nil, agent: "codex", includeReads: true).isEmpty)
+        XCTAssertEqual(try store.prompts(since: nil, agent: "claude-code").map(\.text), ["hello"], "the other agent is untouched")
+        XCTAssertEqual(try store.agents(), ["claude-code"])
+
+        // Allowed again later: its logs are read from the start, so the history comes back.
+        XCTAssertEqual(try LogSync.sync(codexRoot: root, store: store).files, 1)
+        XCTAssertEqual(try store.prompts(since: nil, agent: "codex").map(\.text), ["look around"])
+    }
+
     func testNoCodexFolderIsNotAnError() throws {
         let store = try Store(path: nil)
         XCTAssertEqual(try LogSync.sync(codexRoot: root, store: store), SyncStats())

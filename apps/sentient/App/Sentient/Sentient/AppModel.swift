@@ -154,7 +154,7 @@ final class AppModel: ObservableObject {
     }
 
     var version: String {
-        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.3.0"
+        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.4.0"
     }
 
     // MARK: folder access
@@ -187,6 +187,22 @@ final class AppModel: ObservableObject {
         } catch {
             lastError = "Could not remember the folder: \(error.localizedDescription)"
         }
+    }
+
+    /// "Don't allow": stop reading this agent's folder and forget the permission. What was saved stays.
+    func stopAllowing(_ agent: AgentFolder) {
+        roots[agent]?.stopAccessingSecurityScopedResource()
+        roots[agent] = nil
+        UserDefaults.standard.removeObject(forKey: agent.bookmarkKey)
+        allowed.remove(agent)
+        refresh()
+    }
+
+    /// "Delete data": erase what was saved from this agent only. It is read again from the start if allowed later.
+    func deleteData(_ agent: AgentFolder) {
+        guard !allowed.contains(agent) else { return }
+        do { try store?.deleteData(agent: agent.rawValue) } catch { lastError = "Could not delete: \(error.localizedDescription)" }
+        refresh()
     }
 
     private func restoreFolders() {
@@ -278,6 +294,8 @@ final class AppModel: ObservableObject {
                 self.prompts = prompts
                 self.sessions = sessions
                 self.agents = agents
+                // Past the first screen while any agent is allowed or still has saved data to browse.
+                self.hasFolder = !self.allowed.isEmpty || !agents.isEmpty
                 self.alerts = alerts
                 self.alertCounts = counts
                 self.bars = bars

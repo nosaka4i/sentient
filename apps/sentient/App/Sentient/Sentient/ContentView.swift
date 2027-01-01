@@ -145,13 +145,17 @@ struct AgentsPage: View {
     let firstRun: Bool
 
     private static let soon = ["OpenClaw", "Claude Desktop"]
+    @State private var confirmDelete: AgentFolder?
+
+    /// Sessions saved from this agent, whether or not it is still allowed.
+    private func kept(_ agent: AgentFolder) -> Int { model.statuses[agent]?.sessions ?? 0 }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 8) {
                 Text(firstRun ? "See what your agents are doing" : "Settings").font(.title.bold())
-                Text(firstRun ? "It reads the log files your agents already keep. Nothing leaves your Mac. Connect the ones you use."
-                              : "Where Sentient reads from. Connect the agents you use.")
+                Text(firstRun ? "It reads the log files your agents already keep. Nothing leaves your Mac. Allow the ones you use."
+                              : "Where Sentient reads from. Allow the agents you use.")
                     .foregroundStyle(.secondary).padding(.bottom, 14)
 
                 SectionLabel("SUPPORTED AGENTS")
@@ -162,10 +166,12 @@ struct AgentsPage: View {
                             description(agent)
                         }
                         Spacer(minLength: 8)
+                        // At most two buttons: allowed → Don't allow; not allowed → Allow, plus Delete data if anything is saved.
                         if model.allowed.contains(agent) {
-                            OutlineButton(title: "Change…") { model.grantFolder(agent) }
+                            OutlineButton(title: "Don't allow") { model.stopAllowing(agent) }
                         } else {
-                            ConnectButton { model.grantFolder(agent) }
+                            if kept(agent) > 0 { OutlineButton(title: "Delete data") { confirmDelete = agent } }
+                            ConnectButton(title: "Allow") { model.grantFolder(agent) }
                         }
                     }
                     .padding(.horizontal, 18).padding(.vertical, 16)
@@ -184,7 +190,7 @@ struct AgentsPage: View {
                     }
                 }
 
-                Text("Connect opens a window already pointed at the agent's folder. Press Allow once. Connected agents appear in the sidebar.")
+                Text("Allow opens a window already pointed at the agent's folder. Press Allow there once. Allowed agents appear in the sidebar.")
                     .font(.caption).foregroundStyle(.secondary).padding(.top, 10)
                 if let e = model.lastError { Text(e).foregroundStyle(.red).font(.caption) }
             }
@@ -192,12 +198,23 @@ struct AgentsPage: View {
             .padding(.horizontal, 30).padding(.vertical, 40)
             .frame(maxWidth: .infinity)
         }
+        .confirmationDialog(confirmDelete.map { "Delete what Sentient saved from \(AgentInfo.name($0.rawValue))?" } ?? "",
+                            isPresented: Binding(get: { confirmDelete != nil }, set: { if !$0 { confirmDelete = nil } }),
+                            titleVisibility: .visible) {
+            Button("Delete data", role: .destructive) { if let a = confirmDelete { model.deleteData(a) }; confirmDelete = nil }
+            Button("Cancel", role: .cancel) { confirmDelete = nil }
+        } message: {
+            Text("This can't be undone, and the agent may already have deleted the original logs.")
+        }
     }
 
     /// The grey line under an agent's name: what it is, or (once connected) how reading it went.
     private func description(_ agent: AgentFolder) -> Text {
         guard model.allowed.contains(agent) else {
-            return Text(agent.summary).font(.callout).foregroundColor(.secondary)
+            let n = kept(agent)
+            guard n > 0 else { return Text(agent.summary).font(.callout).foregroundColor(.secondary) }
+            return Text("Not allowed · Sentient no longer reads the \(agent.folderName) folder · \(n) session\(n == 1 ? "" : "s") kept")
+                .font(.callout).foregroundColor(.secondary)
         }
         let s = model.statuses[agent] ?? AgentStatus(sessions: 0, unrecognised: 0)
         let allowed = Text("Allowed").foregroundColor(Theme.accent)

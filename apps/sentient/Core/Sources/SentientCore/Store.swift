@@ -252,4 +252,20 @@ public final class Store {
         }
         return AgentStatus(sessions: sessions, unrecognised: try unknownTypes(agent: agent).values.reduce(0, +))
     }
+
+    /// Erases everything saved from one agent (its sessions, prompts, actions, kept log lines and read positions)
+    /// and nothing of any other agent. If the agent is allowed again later, its logs are read from the start.
+    public func deleteData(agent: String) throws {
+        try db.write { db in
+            let files = "(SELECT path FROM log_files WHERE agent = ?)"
+            let sessions = "(SELECT id FROM sessions WHERE agent = ?)"
+            try db.execute(sql: "DELETE FROM actions WHERE session_id IN \(sessions)", arguments: [agent])
+            try db.execute(sql: "DELETE FROM prompts WHERE session_id IN \(sessions)", arguments: [agent])
+            try db.execute(sql: "DELETE FROM raw_lines WHERE file IN \(files)", arguments: [agent])
+            try db.execute(sql: "DELETE FROM pending_calls WHERE file IN \(files)", arguments: [agent])
+            try db.execute(sql: "DELETE FROM sessions WHERE agent = ?", arguments: [agent])
+            try db.execute(sql: "DELETE FROM unknown_types WHERE agent = ?", arguments: [agent])
+            try db.execute(sql: "DELETE FROM log_files WHERE agent = ?", arguments: [agent])
+        }
+    }
 }
