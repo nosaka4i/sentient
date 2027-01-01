@@ -13,7 +13,7 @@ struct AboutView: View {
     @Environment(\.openWindow) private var openWindow
 
     private var version: String {
-        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.5.0"
+        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.6.0"
     }
 
     /// The build number, shown in brackets. It is not the version.
